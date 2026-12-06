@@ -1,1 +1,1 @@
-{"indicators_total":1814,"active_indicators":1814,"sources_total":2,"latest_run":{"source":"CISA KEV + MITRE ATT&CK","status":"succeeded","started_at":"2026-12-05T10:58:24.340722+00:00","records_seen":2520,"indicators_created":1814}}
+{"indicators_total":1814,"active_indicators":1814,"sources_total":2,"latest_run":{"source":"CISA KEV + MITRE ATT&CK","status":"succeeded","started_at":"2026-12-06T10:39:15.608732+00:00","records_seen":2520,"indicators_created":1814}}
