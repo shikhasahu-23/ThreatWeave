@@ -1,1 +1,1 @@
-[{"name":"CISA KEV","status":"succeeded","last_run":"2026-12-08T13:30:25.679392+00:00","records_seen":1815,"indicators_created":1815},{"name":"MITRE ATT&CK Enterprise","status":"succeeded","last_run":"2026-12-08T13:30:27.050715+00:00","records_seen":706,"indicators_created":0}]
+[{"name":"CISA KEV","status":"succeeded","last_run":"2026-12-09T15:11:43.990995+00:00","records_seen":1815,"indicators_created":1815},{"name":"MITRE ATT&CK Enterprise","status":"succeeded","last_run":"2026-12-09T15:11:45.144735+00:00","records_seen":706,"indicators_created":0}]
