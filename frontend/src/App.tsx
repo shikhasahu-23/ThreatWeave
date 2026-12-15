@@ -111,36 +111,35 @@ const getResearchProfile = (intent: DetectionIntent) => {
 
 const buildLocalQueries = (intent: DetectionIntent, platform: string, version: number): RuleCandidate => {
   const research = getResearchProfile(intent);
+  const safe = (value: string) => value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   if (research) {
-    const safeTitle = intent.title.replace(/"/g, '\\"');
     let query = "";
     if (platform === "splunk") {
-      query = `index=YOUR_WINDOWS_INDEX sourcetype=XmlWinEventLog:Security EventCode=4625
+      query = \`index=YOUR_WINDOWS_INDEX sourcetype=XmlWinEventLog:Security EventCode=4625
 | eval source_ip=coalesce(IpAddress, Source_Network_Address, src_ip), target_user=coalesce(TargetUserName, Target_Username, user)
 | where isnotnull(target_user) AND target_user!=""
 | bin _time span=5m
-| stats count as failed_attempts dc(target_user) as distinct_accounts values(target_user) as targeted_accounts values(LogonType) as logon_types values(Computer) as destination_hosts by _time source_ip target_user
+| stats count as failed_attempts values(LogonType) as logon_types values(Computer) as destination_hosts by _time source_ip target_user
 | where failed_attempts >= 10
 | sort - failed_attempts
-| table _time source_ip target_user failed_attempts distinct_accounts logon_types destination_hosts`;
+| table _time source_ip target_user failed_attempts logon_types destination_hosts\`;
     } else if (platform === "sentinel") {
-      query = `// Requires Windows Security events in the SecurityEvent table.
+      query = \`// Requires Windows Security events in the SecurityEvent table.
 SecurityEvent
 | where EventID == 4625
 | extend SourceIP = tostring(IpAddress), TargetAccount = tostring(TargetUserName)
 | where isnotempty(TargetAccount)
 | summarize FailedAttempts=count(), LogonTypes=make_set(LogonType), Hosts=make_set(Computer) by TargetAccount, SourceIP, bin(TimeGenerated, 5m)
 | where FailedAttempts >= 10
-| order by FailedAttempts desc`;
+| order by FailedAttempts desc\`;
     } else if (platform === "chronicle") {
-      query = `// YARA-L 2.0 · Windows failed logons. Confirm parser maps Windows Event ID 4625 to USER_LOGIN + FAIL.
+      query = \`// YARA-L 2.0. Confirm the Windows parser maps Event ID 4625 to USER_LOGIN and FAIL.
 rule windows_authentication_bruteforce {
   meta:
     author = "ThreatWeave"
-    description = "Detects repeated failed Windows logons from one source against one account"
+    description = "Repeated failed Windows logons from one source against one account"
     severity = "Medium"
     reference = "Microsoft Windows Security Event 4625"
-
   events:
     $e.metadata.event_type = "USER_LOGIN"
     $e.security_result.action = "FAIL"
@@ -148,26 +147,23 @@ rule windows_authentication_bruteforce {
     $e.principal.ip != ""
     $user = $e.principal.user.userid
     $src_ip = $e.principal.ip
-
   match:
     $user, $src_ip over 5m
-
   outcome:
     $failed_count = count($e.metadata.id)
-
   condition:
     $failed_count >= 10
-}`;
+}\`;
     } else {
-      query = `title: Windows Authentication Brute Force
-id: ${intent.id.replace(/[^a-zA-Z0-9_-]/g, "_")}
+      query = \`title: Windows Authentication Brute Force
+id: \${intent.id.replace(/[^a-zA-Z0-9_-]/g, "_")}
 status: experimental
 description: Detects 10 or more failed Windows logons for one account and source IP in five minutes.
 references:
   - https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/event-4625
   - https://sigmahq.io/docs/meta/correlations
 author: ThreatWeave
-date: ${new Date().toISOString().slice(0, 10)}
+date: \${new Date().toISOString().slice(0, 10)}
 tags:
   - attack.credential_access
   - attack.t1110
@@ -177,11 +173,24 @@ logsource:
 detection:
   selection:
     EventID: 4625
-  filter_machine_account:
-    TargetUserName|endswith: '
+  condition: selection
+falsepositives:
+  - Approved vulnerability scanners or identity testing
+  - Misconfigured services or stale saved credentials
+level: medium\`;
+    }
+    return {
+      id: "local-" + intent.id + "-" + platform + "-v" + version, intent_id: intent.id,
+      name: intent.title + " · " + platform, platform, query, version,
+      status: "draft", validation_status: "not_validated",
+      validation_report: { errors: [], warnings: [{ code: "source_mapping_required", message: "Evidence-backed starter rule. Confirm source table, field mappings, audit policy and event normalization in your environment; test against representative telemetry before deployment." }], is_deployable: false, telemetry_coverage: { score: null, status: "partially_documented", matched_requirements: 0, total_requirements: research.fields.length } },
+      generation_metadata: { provider: "curated-research-pack", model: "windows-auth-bruteforce-v1", prompt_version: "2", generated_at: new Date().toISOString(), validation_scope: "source-backed-template-not-tenant-validated", research_sources: research.sources, telemetry_requirements: research.fields, threshold_rationale: research.threshold },
+      generator: "curated-research-template",
+    };
+  }
+
   const terms = [...new Set(((intent.title + " " + intent.description + " " + intent.behavior).toLowerCase().match(/[a-z0-9]{3,}/g) || [])
     .filter((word: string) => !["the","and","for","with","that","this","from","when","into","should","detect","detection","activity","system","using"].includes(word)))].slice(0, 8);
-  const safe = (value: string) => value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   const quoted = terms.map(safe);
   let query = "";
   if (platform === "splunk") {
@@ -212,7 +221,6 @@ detection:
     generator: "browser-template",
   };
 };
-
 
 const nav = [
   { label: "Overview", icon: Layers3 },
