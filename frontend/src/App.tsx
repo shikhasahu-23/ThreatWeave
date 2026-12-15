@@ -62,7 +62,7 @@ const localApi = async (path: string, init?: RequestInit): Promise<Response> => 
   return new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
 };
 
-type Summary = { indicators_total: number; active_indicators: number; sources_total: number; latest_run: { source: string; status: string; started_at: string; records_seen: number; indicators_created: number } | null };
+type Summary = { indicators_total: number; active_indicators: number; sources_total: number; ingestion_run_count?: number; latest_run: { source: string; status: string; started_at: string; records_seen: number; indicators_created: number } | null };
 type Indicator = { id: string; indicator_type: string; value: string; confidence: number; severity: string; status: string; description: string | null; tags: string[]; sources: string[]; cvss_score: number | null; created_at: string };
 type Feed = { name: string; status: string; last_run: string; records_seen: number; indicators_created: number };
 type DetectionIntent = { id: string; title: string; description: string; behavior: string; severity: string; target_platforms: string[]; attack_techniques?: string[]; status: string };
@@ -733,7 +733,7 @@ function App() {
     { label: "Active intelligence", value: summary?.active_indicators ?? "—", note: "Active indicators stored", icon: Radar },
     { label: "Total indicators", value: summary?.indicators_total ?? "—", note: "Deduplicated records", icon: BrainCircuit },
     { label: "Connected sources", value: summary?.sources_total ?? "—", note: "Sources with evidence", icon: Database },
-    { label: "Feed runs", value: feeds.length, note: "Sources with run history", icon: RefreshCw },
+    { label: "Feed runs", value: summary?.ingestion_run_count ?? 0, note: "Successful runs · last 90 days", icon: RefreshCw },
   ];
 
   return <div className="shell">
