@@ -55,7 +55,7 @@ def refresh_kev(previous: dict[str, dict]) -> tuple[list[dict], dict]:
         })
     current = {row["value"]: row for row in rows}
     added = len(current.keys() - previous.keys())
-    updated = sum(1 for key in current.keys() & previous.keys() if current[key] != previous[key])
+    updated = sum(1 for key in current.keys() & previous.keys() if {k: v for k, v in current[key].items() if k != "last_seen"} != {k: v for k, v in previous[key].items() if k != "last_seen"})
     return rows, {"name": "CISA KEV", "status": "succeeded", "last_run": now, "records_seen": len(rows), "indicators_created": added, "indicators_updated": updated}
 
 
