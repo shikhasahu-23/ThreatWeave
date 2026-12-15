@@ -751,6 +751,23 @@ function App() {
         {page === "Threat intelligence" && <div className="feed-actions"><button className="workflow-run-button" onClick={refreshPublishedSnapshot} disabled={loading || loadingNews}><Network size={16}/>{loading || loadingNews ? "Refreshing snapshot…" : "Refresh snapshot"}</button><button disabled title="Scheduled refresh runs daily through GitHub Actions"><RefreshCw size={16} className={syncing ? "spin" : ""}/>{syncing ? "Syncing CISA…" : "Sync CISA KEV"}</button><button disabled title="NVD is not part of the current static refresh"><RefreshCw size={16} className={syncingNvd ? "spin" : ""}/>{syncingNvd ? "Syncing NVD…" : "Sync NVD CVEs"}</button><label className="upload-button" aria-disabled="true" title="CSV import requires a backend">CSV import unavailable<input type="file" accept=".csv,text/csv" disabled onChange={e=>{const input=e.currentTarget;const file=input.files?.[0];input.value="";if(file)void importCsv(file);}}/></label></div>}
         {page === "ATT&CK catalog" && <button disabled title="ATT&CK refresh runs daily through GitHub Actions"><RefreshCw size={16} className={syncingAttack ? "spin" : ""}/>{syncingAttack ? "Syncing catalog…" : "Sync ATT&CK"}</button>}
       </section>
+      {page === "Overview" && <>
+        <section className="stats">{stats.map(({ label, value, note, icon: Icon }) => <article key={label}><div>{label}<Icon size={18}/></div><strong>{loading ? "…" : value.toLocaleString?.() ?? value}</strong><small>{note}</small></article>)}</section>
+        <section className="panel feed-panel">
+          <div className="panelhead"><div><b>Connected intelligence sources</b><p>Public feeds configured in the latest scheduled ingestion</p></div><span>{feeds.filter(feed => feed.status === "succeeded").length} active</span></div>
+          <div className="source-overview-grid">
+            {feeds.map(feed => <article className="source-overview-card" key={feed.name}>
+              <div className="source-overview-head"><b>{feed.name}</b><span className={feed.status === "succeeded" ? "feed-ok" : "feed-fail"}>{feed.status === "not_configured" ? "Not configured" : feed.status}</span></div>
+              <strong>{feed.records_seen.toLocaleString()}</strong><small>records in latest snapshot</small>
+              <div className="source-overview-foot"><span>{feed.indicators_created.toLocaleString()} new</span><span>{feed.last_run ? new Date(feed.last_run).toLocaleString() : "No run yet"}</span></div>
+            </article>)}
+          </div>
+          {!feeds.length && <p className="muted">No source status has been published yet.</p>}
+        </section>
+        <section className="panel feed-panel"><div className="panelhead"><div><b>Latest ingestion</b><p>Most recent automated refresh and publication status</p></div><button onClick={refreshPublishedSnapshot} disabled={loading}><RefreshCw size={15}/>Refresh snapshot</button></div>
+          {summary?.latest_run ? <div className="feed-row"><div><b>{summary.latest_run.source}</b><small>{new Date(summary.latest_run.started_at).toLocaleString()}</small></div><span className={summary.latest_run.status === "succeeded" ? "feed-ok" : "feed-fail"}>{summary.latest_run.status}</span><small>{summary.latest_run.records_seen.toLocaleString()} records checked · {summary.latest_run.indicators_created.toLocaleString()} new</small></div> : <p className="muted">No ingestion run has been recorded yet.</p>}
+        </section>
+      </>}
       {!["Correlation", "Cyber news"].includes(page) && <div className="notice"><AlertTriangle size={16}/> Portfolio snapshot. Public CISA KEV and MITRE ATT&amp;CK data refresh daily at 08:00 IST. Detection intents and query drafts can be saved locally in this browser; they are not synced across devices. Shared storage, live ingestion and server-side testing require a backend.</div>}
       {error && <div className="notice error"><AlertTriangle size={16}/>{error}<button onClick={loadData}>Retry</button></div>}
       {notice && <div className="notice success"><CheckCircle2 size={16}/>{notice}</div>}
