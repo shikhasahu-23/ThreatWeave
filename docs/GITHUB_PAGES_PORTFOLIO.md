@@ -1,87 +1,86 @@
-# GitHub Pages portfolio: operations and data contract
+# Public site operations
 
-## Deployment architecture
+This guide describes the deployed GitHub Pages portfolio only. The retained FastAPI backend is not part of this deployment.
+
+## Architecture
 
 ```text
-CISA KEV ───────┐
-                ├─ GitHub Actions (daily, 02:30 UTC) ─ validate ─ commit JSON
-MITRE ATT&CK ───┘                                           │
-                                                            ▼
-                                                GitHub Pages static site
-                                                /ThreatWeave/
+CISA KEV ──────────────┐
+MITRE ATT&CK ──────────┤
+OpenPhish Community ───┤
+Feodo Tracker ─────────┼─ GitHub Actions ─ validate ─ JSON snapshots
+ThreatCluster IOCs ────┘                         │
+                                                 ▼
+                                      GitHub Pages static site
 ```
 
-GitHub Pages hosts only static assets. There is no API server, database, Redis/Valkey instance, worker, scheduler process, authentication layer or persistent write path in this deployment. The FastAPI/PostgreSQL/Celery source remains in the repository for local development and possible future hosting.
-
-## Data files
-
-All public datasets are stored under `frontend/public/data/` and served below `/ThreatWeave/data/`.
-
-| File | Purpose | Update behavior |
-|---|---|---|
-| `summary.json` | Portfolio totals and latest refresh metadata | Rebuilt daily |
-| `indicators.json` | Current CISA KEV indicator set | Replaced daily |
-| `attack-techniques.json` | MITRE ATT&CK Enterprise techniques | Replaced daily |
-| `feeds.json` | Status of CISA KEV and MITRE ATT&CK | Rebuilt daily |\n| `cyber-news.json` | Attributed CISA, BleepingComputer and The Hacker News RSS headlines | Rebuilt daily; last good snapshot retained if all feeds fail |
-| `indicators-history-*.json` | Historical indicator export | Migration snapshot; not refreshed |
-| `detection-intents.json` | Exported production detection intents | Migration snapshot; not refreshed |
-| `rules-1.json` … `rules-6.json` | Exported rule candidates in bounded batches | Migration snapshot; not refreshed |
-| `threat-graph.json` | Exported entities and relationships | Migration snapshot; not refreshed |
-| `pipeline-runs.json` | Exported pipeline history | Migration snapshot; not refreshed |
-
-The initial export captured 5,225 historical indicators, 69 detection intents, 344 rule candidates, 706 ATT&CK techniques, 102 entities and 108 relationships. The historical files are public repository content; only publish public-source or explicitly sanitized information.
-
-## Source provenance and scoring
-
-- CISA KEV source: [CISA KEV catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog). Each KEV item includes its CVE ID, CISA short description/vendor/product and source attribution.
-- MITRE source: [MITRE ATT&CK Enterprise STIX data](https://github.com/mitre-attack/attack-stix-data). Technique records include ATT&CK ID, name, description, platforms, tactics and source URL.
-- KEV membership is not a CVSS rating. Current portfolio severity is a simple operational heuristic: High for entries where CISA flags known ransomware campaign use; Medium for other KEV entries.
-- Confidence is not a universal probability. CVSS is null unless explicitly provided by a CVSS-bearing source. Do not convert missing values to zero.
-- The static refresh does not ingest NVD CVSS, URLhaus, ThreatFox, custom feeds or user uploads. The archived historical snapshot may contain other source names, but these sources are not part of the current scheduled refresh.\n- Cyber-news severity is a keyword-based triage label, not CVSS or a verified incident severity. Impact text is a generic analyst prompt; always open the linked publisher source.\n- Correlation is computed in the browser using exact CVE/indicator references in archived detection-intent evidence matched against the public indicator snapshot. It does not infer actor attribution or create new source relationships.
+A separate step fetches RSS headlines from CISA Advisories, BleepingComputer and The Hacker News.
 
 ## Scheduled refresh
 
 Workflow: `.github/workflows/refresh-static-intelligence.yml`
 
-- Schedule: `30 2 * * *` UTC = 08:00 IST.
-- Manual run: GitHub → Actions → Refresh public threat intelligence → Run workflow.
-- Permissions: repository contents write, scoped to the workflow.
-- Steps: fetch CISA KEV and MITRE ATT&CK; fetch public RSS headlines; normalize; write compact JSON; validate schemas; commit only when data changes. If every RSS source fails, preserve the last published news items.
-- A successful data commit triggers the GitHub Pages deployment workflow.
+- Schedule: `30 2 * * *` UTC (08:00 India Standard Time).
+- Manual run: GitHub → Actions → **Refresh public threat intelligence** → **Run workflow**.
+- The workflow fetches public sources, normalizes records, writes JSON, validates the output, commits changed snapshots, builds the site and deploys it.
+- Feed-level success/failure and record counts are published in `feeds.json` and `ingestion-runs.json`.
+- A failed optional feed may retain its previous records. Inspect its status and error before treating its data as fresh.
 
-Do not add API keys to frontend environment variables or static files. Public feeds used by this workflow do not require a secret. Never place a GitHub token in browser code.
+## Public data files
+
+All files are in `frontend/public/data/` and are published below `/ThreatWeave/data/`.
+
+| File | Purpose | Refresh |
+|---|---|---|
+| `summary.json` | Totals and latest run summary | Daily |
+| `indicators.json` | Current normalized indicator snapshot | Daily |
+| `feeds.json` | Feed status and per-feed counts | Daily |
+| `ingestion-runs.json` | Recent ingestion history (up to 90 days) | Daily |
+| `attack-techniques.json` | MITRE ATT&CK Enterprise techniques | Daily |
+| `cyber-news.json` | Attributed RSS news items | Daily |
+| `detection-intents.json` | Exported detection intent snapshot | Migration snapshot |
+| `rules-1.json` … `rules-6.json` | Exported rule candidates | Migration snapshot |
+| `indicators-history-*.json` | Historical indicator archive | Migration snapshot |
+| `threat-graph.json` | Exported entities and relationships | Migration snapshot |
+| `pipeline-runs.json` | Exported pipeline history | Migration snapshot |
+
+The refresh currently manages CISA KEV, MITRE ATT&CK Enterprise, OpenPhish Community, Feodo Tracker and ThreatCluster Public IOCs. URLhaus is not an active source. The news script uses CISA Advisories, BleepingComputer and The Hacker News RSS.
+
+## Data interpretation
+
+- CISA KEV membership means a vulnerability is listed as known exploited; it is not a CVSS score.
+- The KEV severity label is a ThreatWeave heuristic: High when CISA marks known ransomware campaign use, Medium otherwise.
+- ThreatCluster's free export lacks detailed corroboration context; its records are marked for hunting/enrichment, not automatic blocking.
+- Cyber-news severity is keyword-based triage, not a verified incident severity. Read the linked publisher report.
+- Correlation is based on explicit CVE/indicator references in the archived detection-intent evidence matched against the published indicator snapshot. It does not establish attribution or prove malicious activity.
+- Missing CVSS data is unknown, not zero. Confidence is source/ingestion metadata, not a probability of compromise.
 
 ## Local checks
 
+From the repository root:
+
 ```bash
 python -m py_compile scripts/refresh_static_intelligence.py scripts/refresh_public_news.py
-python - <<'PY'
-import json
-from pathlib import Path
-root = Path("frontend/public/data")
-for name in ("summary.json", "indicators.json", "feeds.json", "attack-techniques.json", "cyber-news.json"):
-    json.loads((root / name).read_text())
-print("Public datasets parse successfully")
-PY
+```
+
+Build the site:
+
+```bash
 cd frontend
 npm install
 VITE_BASE_PATH=/ThreatWeave/ npm run build
 ```
 
-CI also verifies the frontend build and absence of the legacy Render API URL in the generated bundle. The deployment workflow checks the published site and key JSON URLs.
-
-## Known limitations
-
-- Static data is read-only and is refreshed on a schedule, not continuously.
-- Detection intents, rules, graph and pipeline history are snapshots; they are not updated by the daily CISA/MITRE job.
-- Rule creation/generation, CSV/STIX imports, test execution, feed sync and other write actions require a backend and are not available on Pages.
-- Cyber-news is a daily public RSS snapshot, not a live news search. Detection-effectiveness metrics still require the backend and are not recalculated on Pages.
-- Static content is public. Do not commit customer data, private indicators, credentials, access tokens or confidential detection logic.
-- The archived backend is not automatically deployed. A future backend requires a separately funded/free hosting decision, database migrations, auth, secret management, backups and security review.
+CI also runs backend tests, validates public datasets and builds the frontend. The Pages workflow verifies the built artifact and checks that the public bundle does not depend on the retired Render API.
 
 ## Troubleshooting
 
-- **Site shows old data:** check the latest refresh workflow run, then the Pages deployment run. A refresh only publishes when the JSON changes.
-- **JSON 404:** confirm the file exists under `frontend/public/data/` and that the Pages base path remains `/ThreatWeave/`.
-- **Build fails:** run the local checks above and inspect the CI / Deploy frontend to GitHub Pages logs.
-- **A write action fails:** expected on the read-only site; use a local backend development environment or plan a backend deployment before enabling it.
+- **The site has old data:** inspect the latest refresh run, feed statuses and Pages deployment. A successful run may have no changed records.
+- **A feed is stale or missing:** inspect its status/error in `feeds.json` and the latest `ingestion-runs.json` entry. Optional feeds can retain the last known snapshot after a fetch failure.
+- **A JSON file returns 404:** check that it exists under `frontend/public/data/` and that the Vite base path is `/ThreatWeave/`.
+- **A write action does not work:** expected on the read-only Pages deployment. A separately deployed and secured backend would be required.
+- **A build fails:** inspect the CI or Pages workflow logs and reproduce the frontend build locally.
+
+## Security
+
+The site and all files in `frontend/public/data/` are public. Do not commit credentials, private indicators, customer data or confidential detection logic. Never put tokens or secrets in frontend code or public JSON.
