@@ -829,7 +829,7 @@ function App() {
 
   const stats = [
     { label: "Unique indicators", value: summary?.indicators_total ?? "—", note: "Deduplicated IOC records in the current snapshot", icon: Radar },
-    { label: "ATT&CK techniques", value: attackTechniques.length || 706, note: "MITRE knowledge objects · not IOCs", icon: ShieldCheck },
+    { label: "ATT&CK techniques", value: feeds.find(feed => feed.name === "MITRE ATT&CK Enterprise")?.records_seen ?? "—", note: "MITRE knowledge objects · not IOCs", icon: ShieldCheck },
     { label: "Records checked", value: summary?.latest_run?.records_seen ?? "—", note: "Indicators plus ATT&CK records processed", icon: Database },
     { label: "Last refreshed", value: summary?.latest_run?.started_at ? new Date(summary.latest_run.started_at).toLocaleString() : "No run yet", note: "Latest published intelligence update", icon: RefreshCw },
   ];
@@ -871,7 +871,7 @@ function App() {
         <section className="banner"><Database/><div><b>Feed collection and processing details</b><p>Understand what each source contributes to the published intelligence snapshot.</p></div><span>PUBLIC SOURCES</span></section>
         <section className="stats feed-detail-stats">
           <article><div>Unique indicators<Radar size={17}/></div><strong>{(summary?.indicators_total ?? 0).toLocaleString()}</strong><small>Deduplicated CVE, IP, domain and URL records</small></article>
-          <article><div>ATT&amp;CK techniques<ShieldCheck size={17}/></div><strong>{(attackTechniques.length || 706).toLocaleString()}</strong><small>MITRE techniques and sub-techniques · not IOCs</small></article>
+          <article><div>ATT&amp;CK techniques<ShieldCheck size={17}/></div><strong>{(feeds.find(feed => feed.name === "MITRE ATT&CK Enterprise")?.records_seen ?? 0).toLocaleString()}</strong><small>MITRE techniques and sub-techniques · not IOCs</small></article>
           <article><div>Total records checked<Database size={17}/></div><strong>{(summary?.latest_run?.records_seen ?? 0).toLocaleString()}</strong><small>Combined feed and ATT&amp;CK records in latest run</small></article>
         </section>
         <section className="panel feed-panel">
@@ -881,7 +881,7 @@ function App() {
           </div>
           <p className="feed-detail-note">The “records checked” total includes MITRE ATT&amp;CK techniques. The “unique indicators” total excludes ATT&amp;CK knowledge objects and counts only deduplicated indicators. Source record counts may overlap when the same indicator appears in multiple feeds.</p>
         </section>
-      </> : 
+      </> : page === "Cyber news" ? <>
         <section className="banner"><Newspaper/><div><b>Cybersecurity headlines from trusted public sources</b><p>Short summaries, practical impact and severity labels to help you scan what matters.</p></div><span>RSS SNAPSHOT</span></section>
         <section className="panel intel-panel">
           <div className="panelhead"><div><b>Latest cyber news</b><p>{newsFetchedAt ? `Fetched ${new Date(newsFetchedAt).toLocaleString()}` : "Latest published RSS snapshot · refreshed daily by GitHub Actions."}</p></div><button className="workflow-run-button" onClick={refreshPublishedSnapshot} disabled={loadingNews}>{loadingNews ? "Refreshing news…" : <><RefreshCw size={15}/>Refresh news</>}</button></div>
