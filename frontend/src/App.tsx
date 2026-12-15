@@ -1178,9 +1178,30 @@ function App() {
           {candidates.map(candidate=><article className="candidate-card" key={candidate.id}><div className="candidate-title"><div><b>{candidate.name}</b><small>{candidate.platform.toUpperCase()} · V{candidate.version}</small></div><span>{candidate.validation_status}</span></div><pre>{candidate.query}</pre><button disabled title="Test execution requires a backend">{runningTests[candidate.id]?"Running offline checks…":"Run offline checks"}</button>{testRuns[candidate.id]&&<div className="test-report"><b>{testRuns[candidate.id].status.toUpperCase()} · {testRuns[candidate.id].passed_cases}/{testRuns[candidate.id].total_cases} cases passed</b><small>Regression: {testRuns[candidate.id].regression_report.status}</small>{testRuns[candidate.id].case_results.map(result=><small key={result.name}>{result.status==="passed"?"✓":"✕"} {result.name} · {result.scenario_type}</small>)}{testRuns[candidate.id].regression_report.regressions.map(name=><small key={name}>Regression: {name}</small>)}</div>}<small className="muted">Not approved · Not deployable</small></article>)}
         </section>
       </> : <>
-        <section className="columns"><article className="panel"><div className="panelhead"><div><b>Core workflow</b><p>Build the intelligence-to-detection pipeline.</p></div></div>
-          {[{title:"Ingest threat intelligence",desc:"CISA KEV connector is available in Threat Intelligence.",icon:Radar},{title:"Enrich and correlate",desc:"Normalize evidence and map relationships and ATT&CK techniques.",icon:Database},{title:"Generate SIEM queries",desc:"Create copy-ready queries in Splunk, Sentinel and Chronicle formats.",icon:Sparkles}].map(({title,desc,icon:Icon})=><div className="step" key={title}><Icon/><div><b>{title}</b><small>{desc}</small></div><label>ROADMAP</label><ChevronRight size={15}/></div>)}
-        </article><article className="panel activity"><div className="panelhead"><div><b>Latest intelligence run</b><p>Most recent feed execution</p></div><ArrowUpRight/></div><div className="empty"><CheckCircle2/><b>{summary?.latest_run ? summary.latest_run.status : "Waiting for first sync"}</b><p>{summary?.latest_run ? `${summary.latest_run.records_seen} records checked from ${summary.latest_run.source}.` : "Open Threat Intelligence and run the CISA KEV connector to start."}</p><button onClick={() => setPage("Threat intelligence")}>Open Intelligence Center</button></div></article></section>
+        <section className="columns overview-workflow">
+          <article className="panel">
+            <div className="panelhead"><div><b>Explore the workflow</b><p>Move from public threat data to a detection draft.</p></div></div>
+            <div className="workflow-steps">
+              {[
+                {title:"Explore threat intelligence",desc:"Review current indicators, source status and exploited vulnerabilities.",target:"Threat intelligence",action:"View indicators",icon:Radar,tag:"01 · EXPLORE"},
+                {title:"Investigate relationships",desc:"See linked indicators, CVEs, detection intents and ATT&CK techniques.",target:"Correlation",action:"Open correlations",icon:Network,tag:"02 · INVESTIGATE"},
+                {title:"Build a detection draft",desc:"Turn a behavior or threat signal into platform-specific query examples.",target:"Rule generator",action:"Open rule generator",icon:Sparkles,tag:"03 · CREATE"}
+              ].map(({title,desc,target,action,icon:Icon,tag})=><button type="button" className="step workflow-step" key={target} onClick={()=>setPage(target)} aria-label={action}>
+                <span className="workflow-step-icon"><Icon size={19}/></span><span className="workflow-step-copy"><small className="workflow-step-tag">{tag}</small><b>{title}</b><small>{desc}</small><span className="workflow-step-action">{action}<ChevronRight size={14}/></span></span>
+              </button>)}
+            </div>
+          </article>
+          <article className="panel activity latest-run-panel">
+            <div className="panelhead"><div><b>Latest intelligence update</b><p>Most recent published feed refresh</p></div><RefreshCw size={17}/></div>
+            {summary?.latest_run ? <div className="latest-run-content">
+              <span className={summary.latest_run.status==="succeeded"?"feed-ok":"feed-fail"}>{summary.latest_run.status==="succeeded"?"UPDATE SUCCEEDED":summary.latest_run.status.toUpperCase()}</span>
+              <strong>{summary.latest_run.records_seen.toLocaleString()}</strong><b>records checked</b>
+              <p>Source: {summary.latest_run.source || "Public intelligence feeds"}</p>
+              <small>{summary.latest_run.started_at ? new Date(summary.latest_run.started_at).toLocaleString() : "Timestamp unavailable"}</small>
+            </div> : <div className="latest-run-content"><b>No published run yet</b><p>Run the public intelligence refresh workflow to publish the first snapshot.</p></div>}
+            <button className="workflow-run-button" onClick={()=>setPage("Threat intelligence")}>View feed details <ArrowUpRight size={14}/></button>
+          </article>
+        </section>
       </>}
       <div className="footnote"><AlertTriangle size={15}/> Intelligence feed content is treated as untrusted evidence. Generated detections remain candidates until validated and approved; production deployment is disabled.</div>
       <footer>THREATWEAVE　•　THREAT INTELLIGENCE &amp; DETECTION ENGINEERING</footer>
