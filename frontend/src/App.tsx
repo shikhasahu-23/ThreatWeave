@@ -1192,13 +1192,14 @@ function App() {
             </div>
           </article>
           <article className="panel activity latest-run-panel">
-            <div className="panelhead"><div><b>Latest intelligence update</b><p>Most recent published feed refresh</p></div><RefreshCw size={17}/></div>
+            <div className="panelhead"><div><b>Last refreshed</b><p>When the latest intelligence snapshot was published</p></div><RefreshCw size={17}/></div>
             {summary?.latest_run ? <div className="latest-run-content">
-              <span className={summary.latest_run.status==="succeeded"?"feed-ok":"feed-fail"}>{summary.latest_run.status==="succeeded"?"UPDATE SUCCEEDED":summary.latest_run.status.toUpperCase()}</span>
-              <strong>{summary.latest_run.records_seen.toLocaleString()}</strong><b>records checked</b>
+              <span className={summary.latest_run.status==="succeeded"?"feed-ok":"feed-fail"}>{summary.latest_run.status==="succeeded"?"SUCCESSFUL UPDATE":summary.latest_run.status.toUpperCase()}</span>
+              <strong className="last-refreshed-time">{summary.latest_run.started_at ? new Date(summary.latest_run.started_at).toLocaleString("en-IN",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:true}) : "Timestamp unavailable"}</strong>
+              <small className="last-refreshed-zone">Local time · Asia/Kolkata</small>
+              <div className="last-refreshed-meta"><b>{summary.latest_run.records_seen.toLocaleString()}</b><span>records checked</span></div>
               <p>Source: {summary.latest_run.source || "Public intelligence feeds"}</p>
-              <small>{summary.latest_run.started_at ? new Date(summary.latest_run.started_at).toLocaleString() : "Timestamp unavailable"}</small>
-            </div> : <div className="latest-run-content"><b>No published run yet</b><p>Run the public intelligence refresh workflow to publish the first snapshot.</p></div>}
+            </div> : <div className="latest-run-content"><b>No published update yet</b><p>Run the public intelligence refresh workflow to publish the first snapshot.</p></div>}
             <button className="workflow-run-button" onClick={()=>setPage("Threat intelligence")}>View feed details <ArrowUpRight size={14}/></button>
           </article>
         </section>
