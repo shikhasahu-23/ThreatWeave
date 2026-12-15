@@ -47,10 +47,15 @@ jobs:
           import json
           from pathlib import Path
           root = Path("frontend/public/data")
-          for name in ("summary.json", "indicators.json", "feeds.json", "attack-techniques.json", "cyber-news.json"):
+          for name in ("summary.json", "indicators.json", "feeds.json", "ingestion-runs.json", "attack-techniques.json", "cyber-news.json"):
               value = json.loads((root / name).read_text())
               assert value is not None, name
           assert json.loads((root / "indicators.json").read_text())
+          runs = json.loads((root / "ingestion-runs.json").read_text())
+          summary = json.loads((root / "summary.json").read_text())
+          assert isinstance(runs, list) and runs, "ingestion history must contain the successful run"
+          assert summary.get("ingestion_run_count") == len(runs), "run count must match history"
+          assert runs[0].get("status") == "succeeded", "latest run must be successful"
           assert json.loads((root / "attack-techniques.json").read_text())
           news = json.loads((root / "cyber-news.json").read_text())
           assert isinstance(news.get("items"), list)
@@ -63,9 +68,9 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add frontend/public/data/summary.json frontend/public/data/indicators.json frontend/public/data/feeds.json frontend/public/data/attack-techniques.json frontend/public/data/cyber-news.json
+          git add frontend/public/data/summary.json frontend/public/data/indicators.json frontend/public/data/feeds.json frontend/public/data/ingestion-runs.json frontend/public/data/attack-techniques.json frontend/public/data/cyber-news.json
           if ! git diff --cached --quiet; then
-            git commit -m "chore(intel): refresh CISA KEV and MITRE ATT&CK datasets"
+            git commit -m "chore(intel): refresh intelligence datasets and run history"
             for attempt in 1 2 3; do
               git fetch origin main
               git rebase origin/main
@@ -108,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           BASE="https://shikhasahu-23.github.io/ThreatWeave"
-          for path in "/" "/data/summary.json" "/data/indicators.json" "/data/feeds.json" "/data/attack-techniques.json" "/data/cyber-news.json"; do
+          for path in "/" "/data/summary.json" "/data/indicators.json" "/data/feeds.json" "/data/ingestion-runs.json" "/data/attack-techniques.json" "/data/cyber-news.json"; do
             curl --fail --silent --show-error --retry 5 --retry-delay 5 "${BASE}${path}" -o /tmp/published
             test -s /tmp/published
             echo "PASS ${path}"
