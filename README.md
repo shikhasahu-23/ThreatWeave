@@ -1,44 +1,44 @@
 # ThreatWeave
 
-**ThreatWeave is a threat-intelligence and detection-engineering portfolio.** The public site is hosted on GitHub Pages and serves static, read-only data snapshots. The repository also retains the FastAPI/PostgreSQL/worker backend source for local development and future reactivation.
+ThreatWeave is a public threat-intelligence and detection-engineering portfolio. It brings together public indicators, MITRE ATT&CK techniques, cyber news, threat relationships and example detection content.
 
-- **Live portfolio:** https://shikhasahu-23.github.io/ThreatWeave/
-- **Source:** https://github.com/shikhasahu-23/ThreatWeave
-- **Hosting cost:** GitHub Pages and GitHub Actions (within GitHub's usage limits); no Render runtime is required for the public portfolio.
+- **Live site:** https://shikhasahu-23.github.io/ThreatWeave/
+- **Repository:** https://github.com/shikhasahu-23/ThreatWeave
 
-## What the public portfolio does
+## How it works
 
-- Browse threat-intelligence indicators with source attribution.
-- Explore the MITRE ATT&CK Enterprise catalog and threat-relationship graph.
-- Review exported detection intents and rule candidates for Splunk, Chronicle, Sentinel and Sigma.
-- Inspect historical feed and pipeline snapshots.
-- Read attributed cybersecurity headlines from public RSS sources.
-- Explore local, evidence-backed correlation between archived detection intents and indicator references.
+The public site is a **static, read-only React + TypeScript application** hosted on GitHub Pages.
 
-The site is **read-only**. It does not provide accounts, shared writes, live API queries, CSV/STIX imports, on-demand feed sync, persistent rule creation, rule generation, test execution, or on-demand news ingestion. Controls that require backend writes are unavailable in the static deployment. Do not use it as a live SOC/SIEM console or as the sole source of operational intelligence.
+```text
+Public sources
+   │
+   ▼
+GitHub Actions (daily at 08:00 IST)
+   │  fetch → normalize → validate
+   ▼
+frontend/public/data/*.json
+   │
+   ▼
+GitHub Pages
+```
 
-## Public data and refresh schedule
+There is no running API, database, Redis service or worker behind the public site. Browser-side changes are not shared or persisted to a server.
 
-GitHub Actions refreshes these public sources every day at **08:00 India Standard Time (02:30 UTC)**:
+## Current scheduled sources
 
-- CISA Known Exploited Vulnerabilities (KEV).
-- MITRE ATT&CK Enterprise.
-- Public RSS headlines from CISA Advisories, BleepingComputer and The Hacker News.
+The daily refresh uses:
 
-Cyber-news severity is a keyword-based triage label (not CVSS or a verified incident rating); impact text is a generic analyst prompt. Correlation is calculated in the browser only from exact CVE/indicator references present in exported detection-intent evidence and the published indicator snapshot.
+- CISA Known Exploited Vulnerabilities (KEV)
+- MITRE ATT&CK Enterprise
+- OpenPhish Community
+- Feodo Tracker (abuse.ch)
+- ThreatCluster Public IOCs
 
-The refresh commits validated JSON to `frontend/public/data/`; GitHub Pages then republishes the updated static site. See [GitHub Pages portfolio operations](docs/GITHUB_PAGES_PORTFOLIO.md) for the data contract, provenance and troubleshooting.
+A separate news refresh reads RSS from CISA Advisories, BleepingComputer and The Hacker News. Each feed has its own status in the published data. A failed optional feed may retain its previous snapshot; check the latest run before relying on its data.
 
-The initial migration snapshot also preserves the available production archive: 5,225 historical indicators, 69 detection intents, 344 rule candidates, 706 ATT&CK techniques, 102 threat entities and 108 relationships, plus feed/pipeline history. These are a point-in-time export, not a live database. The public refresh currently replaces the indicator and ATT&CK catalog datasets with current CISA KEV and MITRE data; it does not recreate historical detection-intent/rule writes.
+**Important:** feed presence is not proof of compromise. Validate indicators against your own telemetry and trusted sources before taking action. Threat news severity is a keyword-based triage label, not a verified incident rating. Correlation uses explicit references in the available snapshot; it does not prove actor attribution.
 
-### Severity and confidence
-
-- CISA KEV membership means the vulnerability is listed as known exploited; it is not itself a CVSS score.
-- The refresh labels KEV items **High** when CISA flags known ransomware campaign use and **Medium** otherwise. This is a portfolio prioritization heuristic, not a vendor severity or CVSS calculation.
-- CVSS is shown only when a source provides a CVSS score. A blank score means unavailable, not zero.
-- Confidence values are source/ingestion metadata and must not be interpreted as a universal probability of compromise.
-
-## Run the static frontend locally
+## Run locally
 
 Requirements: Node.js 22+ and npm.
 
@@ -48,34 +48,47 @@ npm install
 VITE_BASE_PATH=/ npm run dev
 ```
 
-Open the local Vite URL. To build the GitHub Pages artifact:
+To create a production build for the GitHub Pages path:
 
 ```bash
 VITE_BASE_PATH=/ThreatWeave/ npm run build
 ```
 
-The frontend reads static JSON from `frontend/public/data/`; it does not need the Render API.
-
-## Backend source (optional local development)
-
-The backend source remains in the repository but is not deployed by the public GitHub Pages site. To run the full historical development stack, install Docker Compose, copy `.env.example` to `.env`, set a private development password, then run:
+To validate the public-data scripts:
 
 ```bash
-docker compose up --build
+python -m py_compile scripts/refresh_static_intelligence.py scripts/refresh_public_news.py
 ```
 
-The local API is available at `http://localhost:8000` and frontend at `http://localhost:5173`. Backend features, authentication, authorization, migrations and integrations must be configured and tested before exposing a backend publicly. Never commit `.env`, tokens, private IOCs or organization-specific data.
+## Refresh data
 
-## Repository documentation
+1. Open the repository's **Actions** tab.
+2. Select **Refresh public threat intelligence**.
+3. Choose **Run workflow**.
+4. Check the run summary and feed-level results.
+5. Confirm the Pages deployment and published data after it completes.
 
-- [GitHub Pages portfolio operations](docs/GITHUB_PAGES_PORTFOLIO.md) — live architecture, data contract, refresh and troubleshooting.
-- [System architecture (backend design)](docs/ARCHITECTURE.md)
-- [Security and governance](docs/SECURITY_AND_GOVERNANCE.md)
-- [Detection intent API](docs/DETECTION_INTENTS.md)
-- [Rule candidate validation](docs/RULE_VALIDATION.md)
-- [Rule generation](docs/FREE_RULE_GENERATION.md)
-- [MITRE ATT&CK catalog](docs/ATTACK_CATALOG.md)
-- [Custom feed import (backend/local only)](docs/CUSTOM_FEED_IMPORT.md)
-- [NVD feed (backend/local only)](docs/NVD_FEED.md)
+The scheduled run is at **02:30 UTC (08:00 India Standard Time)**. Do not edit generated JSON by hand unless intentionally correcting a snapshot; the next refresh may replace it.
 
-The backend design documents describe source-code capabilities and intended architecture; they do not imply those write workflows are available on the static public site.
+## Repository map
+
+| Path | What belongs here |
+|---|---|
+| `.github/workflows/` | Build, deployment, data refresh and checks |
+| `frontend/src/` | React application and styles |
+| `frontend/public/data/` | Public JSON snapshots consumed by the site |
+| `scripts/` | Public intelligence and news refresh scripts |
+| `backend/` | Retained FastAPI/backend development source; not deployed to Pages |
+| `docs/` | Project guides and backend design notes |
+
+## Important limitations
+
+- The public Pages deployment is read-only. Server-side save, import, sync and test-execution actions are unavailable there.
+- The rule generator currently uses local templates, including a curated Windows authentication brute-force research profile. It is not a general live research engine and does not verify your SIEM field mappings.
+- Archived detection intents, rules, graph and pipeline data are snapshots; the daily refresh does not recreate backend writes.
+- Treat generated rules as drafts. Verify source evidence, telemetry, field mappings, syntax, thresholds and false positives in the target environment before deployment.
+- The retained backend is not automatically deployed. Do not assume its historical features are available on the public site.
+
+## Documentation
+
+Start with the [documentation index](docs/README.md). It separates instructions for the current static site from reference material for the retained backend.
