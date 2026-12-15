@@ -827,10 +827,8 @@ function App() {
 
 
   const stats = [
-    { label: "Active intelligence", value: summary?.active_indicators ?? "—", note: "Active indicators stored", icon: Radar },
-    { label: "Total indicators", value: summary?.indicators_total ?? "—", note: "Deduplicated records", icon: BrainCircuit },
-    { label: "Connected sources", value: summary?.sources_total ?? "—", note: "Sources with evidence", icon: Database },
-    { label: "Feed runs", value: summary?.ingestion_run_count ?? 0, note: "Successful runs · last 90 days", icon: RefreshCw },
+    { label: "Unique indicators", value: summary?.indicators_total ?? "—", note: "Current deduplicated snapshot", icon: Radar },
+    { label: "Last refreshed", value: summary?.latest_run?.started_at ? new Date(summary.latest_run.started_at).toLocaleString() : "No run yet", note: "Latest published intelligence update", icon: RefreshCw },
   ];
 
   return <div className="shell">
@@ -851,18 +849,15 @@ function App() {
       {page === "Overview" && <>
         <section className="stats">{stats.map(({ label, value, note, icon: Icon }) => <article key={label}><div>{label}<Icon size={18}/></div><strong>{loading ? "…" : value.toLocaleString?.() ?? value}</strong><small>{note}</small></article>)}</section>
         <section className="panel feed-panel">
-          <div className="panelhead"><div><b>Connected intelligence sources</b><p>Public feeds configured in the latest scheduled ingestion</p></div><span>{feeds.filter(feed => feed.status === "succeeded").length} active</span></div>
+          <div className="panelhead"><div><b>Connected intelligence sources</b><p>Per-feed status and record counts from the latest ingestion</p></div></div>
           <div className="source-overview-grid">
             {feeds.map(feed => <article className="source-overview-card" key={feed.name}>
               <div className="source-overview-head"><b>{feed.name}</b><span className={feed.status === "succeeded" ? "feed-ok" : "feed-fail"}>{feed.status === "not_configured" ? "Not configured" : feed.status}</span></div>
               <strong>{feed.records_seen.toLocaleString()}</strong><small>records in latest snapshot</small>
-              <div className="source-overview-foot"><span>{feed.indicators_created.toLocaleString()} new</span><span>{feed.last_run ? new Date(feed.last_run).toLocaleString() : "No run yet"}</span></div>
+              <div className="source-overview-foot"><span>{feed.indicators_created.toLocaleString()} new indicators in this run</span></div>
             </article>)}
           </div>
           {!feeds.length && <p className="muted">No source status has been published yet.</p>}
-        </section>
-        <section className="panel feed-panel"><div className="panelhead"><div><b>Latest ingestion</b><p>Most recent automated refresh and publication status</p></div><button onClick={refreshPublishedSnapshot} disabled={loading}><RefreshCw size={15}/>Refresh snapshot</button></div>
-          {summary?.latest_run ? <div className="feed-row"><div><b>{summary.latest_run.source}</b><small>{new Date(summary.latest_run.started_at).toLocaleString()}</small></div><span className={summary.latest_run.status === "succeeded" ? "feed-ok" : "feed-fail"}>{summary.latest_run.status}</span><small>{summary.latest_run.records_seen.toLocaleString()} records checked · {summary.latest_run.indicators_created.toLocaleString()} new</small></div> : <p className="muted">No ingestion run has been recorded yet.</p>}
         </section>
       </>}
       {!["Correlation", "Cyber news"].includes(page) && <div className="notice"><AlertTriangle size={16}/> Portfolio snapshot. Public CISA KEV and MITRE ATT&amp;CK data refresh daily at 08:00 IST. Detection intents and query drafts can be saved locally in this browser; they are not synced across devices. Shared storage, live ingestion and server-side testing require a backend.</div>}
