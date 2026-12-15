@@ -225,6 +225,7 @@ level: medium`;
 const nav = [
   { label: "Overview", icon: Layers3 },
   { label: "Threat intelligence", icon: Radar },
+  { label: "Feed details", icon: Database },
   { label: "Cyber news", icon: Newspaper },
   { label: "Correlation", icon: BrainCircuit },
   { label: "Threat graph", icon: Network },
@@ -827,7 +828,9 @@ function App() {
 
 
   const stats = [
-    { label: "Unique indicators", value: summary?.indicators_total ?? "—", note: "Current deduplicated snapshot", icon: Radar },
+    { label: "Unique indicators", value: summary?.indicators_total ?? "—", note: "Deduplicated IOC records in the current snapshot", icon: Radar },
+    { label: "ATT&CK techniques", value: attackTechniques.length || 706, note: "MITRE knowledge objects · not IOCs", icon: ShieldCheck },
+    { label: "Records checked", value: summary?.latest_run?.records_seen ?? "—", note: "Indicators plus ATT&CK records processed", icon: Database },
     { label: "Last refreshed", value: summary?.latest_run?.started_at ? new Date(summary.latest_run.started_at).toLocaleString() : "No run yet", note: "Latest published intelligence update", icon: RefreshCw },
   ];
 
@@ -842,7 +845,7 @@ function App() {
     <main>
       <header><span>Workspace　›　<b>{page}</b></span><small><span className="live-dot"/> STATIC PORTFOLIO</small></header>
       <section className="heading">
-        <div><label>DETECTION ENGINEERING WORKSPACE</label><h1>{page === "Threat intelligence" ? "Threat Intelligence Center" : page === "ATT&CK catalog" ? "MITRE ATT&CK Catalog" : page === "Rule generator" ? "Detection Rule Generator" : page === "Correlation" ? "Intelligence Correlation" : page === "Threat graph" ? "Threat Entity Graph" : page === "Cyber news" ? "Cyber News & Security Briefing" : "Good morning, team 👋"}</h1><p>{page === "Correlation" ? "Trace each detection use case to the exact CVE or indicator evidence that supports the relationship." : page === "Cyber news" ? "Track recent security developments, understand their operational impact, and follow the original sources." : "Monitor threat intelligence, preserve source evidence, and prepare trusted inputs for detection engineering."}</p></div>
+        <div><label>DETECTION ENGINEERING WORKSPACE</label><h1>{page === "Threat intelligence" ? "Threat Intelligence Center" : page === "Feed details" ? "Intelligence Feed Details" : page === "ATT&CK catalog" ? "MITRE ATT&CK Catalog" : page === "Rule generator" ? "Detection Rule Generator" : page === "Correlation" ? "Intelligence Correlation" : page === "Threat graph" ? "Threat Entity Graph" : page === "Cyber news" ? "Cyber News & Security Briefing" : "Good morning, team 👋"}</h1><p>{page === "Correlation" ? "Trace each detection use case to the exact CVE or indicator evidence that supports the relationship." : page === "Cyber news" ? "Track recent security developments, understand their operational impact, and follow the original sources." : "Monitor threat intelligence, preserve source evidence, and prepare trusted inputs for detection engineering."}</p></div>
         {page === "Threat intelligence" && <div className="feed-actions"><button className="workflow-run-button" onClick={refreshPublishedSnapshot} disabled={loading || loadingNews}><Network size={16}/>{loading || loadingNews ? "Refreshing snapshot…" : "Refresh snapshot"}</button><button disabled title="Scheduled refresh runs daily through GitHub Actions"><RefreshCw size={16} className={syncing ? "spin" : ""}/>{syncing ? "Syncing CISA…" : "Sync CISA KEV"}</button><button disabled title="NVD is not part of the current static refresh"><RefreshCw size={16} className={syncingNvd ? "spin" : ""}/>{syncingNvd ? "Syncing NVD…" : "Sync NVD CVEs"}</button><label className="upload-button" aria-disabled="true" title="CSV import requires a backend">CSV import unavailable<input type="file" accept=".csv,text/csv" disabled onChange={e=>{const input=e.currentTarget;const file=input.files?.[0];input.value="";if(file)void importCsv(file);}}/></label></div>}
         {page === "ATT&CK catalog" && <button disabled title="ATT&CK refresh runs daily through GitHub Actions"><RefreshCw size={16} className={syncingAttack ? "spin" : ""}/>{syncingAttack ? "Syncing catalog…" : "Sync ATT&CK"}</button>}
       </section>
@@ -864,7 +867,21 @@ function App() {
       {!["Correlation", "Cyber news"].includes(page) && <div className="notice"><AlertTriangle size={16}/> Portfolio snapshot. Public CISA KEV and MITRE ATT&amp;CK data refresh daily at 08:00 IST. Detection intents and query drafts can be saved locally in this browser; they are not synced across devices. Shared storage, live ingestion and server-side testing require a backend.</div>}
       {error && <div className="notice error"><AlertTriangle size={16}/>{error}<button onClick={loadData}>Retry</button></div>}
       {notice && <div className="notice success"><CheckCircle2 size={16}/>{notice}</div>}
-      {page === "Cyber news" ? <>
+      {page === "Feed details" ? <>
+        <section className="banner"><Database/><div><b>Feed collection and processing details</b><p>Understand what each source contributes to the published intelligence snapshot.</p></div><span>PUBLIC SOURCES</span></section>
+        <section className="stats feed-detail-stats">
+          <article><div>Unique indicators<Radar size={17}/></div><strong>{(summary?.indicators_total ?? 0).toLocaleString()}</strong><small>Deduplicated CVE, IP, domain and URL records</small></article>
+          <article><div>ATT&amp;CK techniques<ShieldCheck size={17}/></div><strong>{(attackTechniques.length || 706).toLocaleString()}</strong><small>MITRE techniques and sub-techniques · not IOCs</small></article>
+          <article><div>Total records checked<Database size={17}/></div><strong>{(summary?.latest_run?.records_seen ?? 0).toLocaleString()}</strong><small>Combined feed and ATT&amp;CK records in latest run</small></article>
+        </section>
+        <section className="panel feed-panel">
+          <div className="panelhead"><div><b>Source-by-source breakdown</b><p>Records reported by each connected source in the latest snapshot.</p></div><button onClick={refreshPublishedSnapshot} disabled={loading || loadingNews}><RefreshCw size={15}/>Reload published data</button></div>
+          <div className="feed-detail-list">
+            {feeds.map(feed=><article className="feed-detail-row" key={feed.name}><div className="feed-detail-main"><b>{feed.name}</b><small>{feed.last_run ? new Date(feed.last_run).toLocaleString("en-IN") : "No run timestamp"}</small></div><span className={feed.status==="succeeded"?"feed-ok":"feed-fail"}>{feed.status}</span><strong>{feed.records_seen.toLocaleString()}</strong><small>records</small><span className="feed-detail-new">{feed.indicators_created.toLocaleString()} new indicators</span></article>)}
+          </div>
+          <p className="feed-detail-note">The “records checked” total includes MITRE ATT&amp;CK techniques. The “unique indicators” total excludes ATT&amp;CK knowledge objects and counts only deduplicated indicators. Source record counts may overlap when the same indicator appears in multiple feeds.</p>
+        </section>
+      </> : 
         <section className="banner"><Newspaper/><div><b>Cybersecurity headlines from trusted public sources</b><p>Short summaries, practical impact and severity labels to help you scan what matters.</p></div><span>RSS SNAPSHOT</span></section>
         <section className="panel intel-panel">
           <div className="panelhead"><div><b>Latest cyber news</b><p>{newsFetchedAt ? `Fetched ${new Date(newsFetchedAt).toLocaleString()}` : "Latest published RSS snapshot · refreshed daily by GitHub Actions."}</p></div><button className="workflow-run-button" onClick={refreshPublishedSnapshot} disabled={loadingNews}>{loadingNews ? "Refreshing news…" : <><RefreshCw size={15}/>Refresh news</>}</button></div>
@@ -1183,7 +1200,7 @@ function App() {
             <div className="panelhead"><div><b>Explore the workflow</b><p>Move from public threat data to a detection draft.</p></div></div>
             <div className="workflow-steps">
               {[
-                {title:"Explore threat intelligence",desc:"Review current indicators, source status and exploited vulnerabilities.",target:"Threat intelligence",action:"View indicators",icon:Radar,tag:"01 · EXPLORE"},
+                {title:"Explore threat intelligence",desc:"Review current indicators, source status and exploited vulnerabilities.",target:"Threat intelligence",action:"Explore indicators",icon:Radar,tag:"01 · EXPLORE"},
                 {title:"Investigate relationships",desc:"See linked indicators, CVEs, detection intents and ATT&CK techniques.",target:"Correlation",action:"Open correlations",icon:Network,tag:"02 · INVESTIGATE"},
                 {title:"Build a detection draft",desc:"Turn a behavior or threat signal into platform-specific query examples.",target:"Rule generator",action:"Open rule generator",icon:Sparkles,tag:"03 · CREATE"}
               ].map(({title,desc,target,action,icon:Icon,tag})=><button type="button" className="step workflow-step" key={target} onClick={()=>setPage(target)} aria-label={action}>
@@ -1200,7 +1217,7 @@ function App() {
               <div className="last-refreshed-meta"><b>{summary.latest_run.records_seen.toLocaleString()}</b><span>records checked</span></div>
               <p>Source: {summary.latest_run.source || "Public intelligence feeds"}</p>
             </div> : <div className="latest-run-content"><b>No published update yet</b><p>Run the public intelligence refresh workflow to publish the first snapshot.</p></div>}
-            <button className="workflow-run-button" onClick={()=>setPage("Threat intelligence")}>View feed details <ArrowUpRight size={14}/></button>
+            <button className="workflow-run-button" onClick={()=>setPage("Feed details")}>View feed details <ArrowUpRight size={14}/></button>
           </article>
         </section>
       </>}
