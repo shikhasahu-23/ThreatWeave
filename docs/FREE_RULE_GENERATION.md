@@ -1,26 +1,34 @@
-# Free rule generation
+# Rule generator: current behavior
 
-ThreatWeave's default rule generator is deterministic and does not call an external AI API.
+This page documents the rule generator in the **public GitHub Pages build**, not the retained backend design.
 
-## How to use it
+## What is implemented
 
-1. Open **Rule generator**.
-2. Create a detection intent with a clear name, description and behavior.
-3. Add the MITRE ATT&CK technique IDs when known.
-4. Select Splunk, Sentinel or Chronicle.
-5. Save the intent, select it in **Generate candidates**, and generate.
-6. Inspect the query and validation warnings. Run the offline checks from **Validation**.
-7. Keep the rule in the review queue until a human has confirmed field mappings and tested it in the target SIEM.
+The generator runs in the browser and creates local draft candidates. It does not call an LLM, browse vendor documentation at generation time, query a SIEM, or validate against tenant telemetry.
 
-## What the free templates do
+- A curated research profile is selected for Windows authentication brute-force / password-spray intents.
+- That profile documents relevant Windows Security events (4625, 4771, 4776 and optional 4624 follow-on), common fields, a tunable starter threshold, caveats and public references.
+- It provides starter output for Splunk SPL, Microsoft Sentinel KQL, Google SecOps YARA-L and Sigma.
+- Other behaviors use generic keyword-based templates. These templates are placeholders, not source-researched detections.
 
-- **Splunk:** starts a search using only the required telemetry fields supplied in the intent; adds conservative behavior filters for a small set of recognizable command/tool keywords.
-- **Sentinel:** maps common endpoint/network field names to the documented DeviceProcessEvents columns.
-- **Chronicle:** creates a conservative YARA-L 2.0 process-event skeleton.
-- **CrowdStrike:** intentionally disabled until the target query grammar can be verified.
+## Windows authentication brute-force profile
 
-The templates are not an LLM. They do not infer missing telemetry, guarantee detection efficacy, or compile against your SIEM. Validation is static and every candidate remains non-deployable until reviewed.
+The curated profile uses Event ID 4625 as its primary failed-logon signal. Events 4771 and 4776 may add Kerberos and NTLM failure context when the relevant domain-controller or credential-authority telemetry is collected. Event 4624 can be used as an optional successful-logon follow-on.
 
-## Automation and cost
+The example threshold is **10 or more failures for the same account and source IP within five minutes**. This is only a starting point. Tune it using local baselines, identity architecture and expected authentication volume.
 
-The scheduled GitHub Actions workflow runs the existing intelligence pipeline every Monday at 08:00 India time (02:30 UTC). It can also be started manually from **GitHub → Actions → Scheduled rule generation → Run workflow**. The workflow does not use an OpenAI key. GitHub Actions usage and Render hosting remain subject to the limits and billing of the plans already attached to those accounts.
+Before using the output, confirm event collection, field mappings, source-IP availability, logon type, service/machine-account exclusions and approved scanner activity. The Chronicle output assumes parser normalization to the referenced UDM fields. The Sigma output is a basic event-selection starter, not a complete correlation implementation.
+
+## What is not implemented
+
+- General live research across Microsoft, Splunk, SigmaHQ, Elastic or Google SecOps documentation.
+- Automatic command-line / event-code discovery for arbitrary behavior descriptions.
+- Per-tenant data-source and field mapping verification.
+- SIEM query compilation or execution.
+- Detection efficacy measurement or automatic production deployment.
+
+A generated query is a draft. Validate syntax in the target platform, test positive and negative cases against representative logs, review false positives and obtain the required human approval before deployment.
+
+## Planned next step
+
+A future evidence-backed research pipeline could run in GitHub Actions against selected public documentation and maintained detection-rule repositories. It should record source URLs and retrieval dates, extract telemetry/event IDs/fields/thresholds/exclusions, and produce platform-specific drafts with explicit evidence and gaps. This pipeline is not yet implemented.
