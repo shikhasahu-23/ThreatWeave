@@ -829,7 +829,6 @@ function App() {
 
   const stats = [
     { label: "Unique indicators", value: summary?.indicators_total ?? "—", note: "Deduplicated IOC records in the current snapshot", icon: Radar },
-    { label: "ATT&CK techniques", value: feeds.find(feed => feed.name === "MITRE ATT&CK Enterprise")?.records_seen ?? "—", note: "MITRE knowledge objects · not IOCs", icon: ShieldCheck },
     { label: "Records checked", value: summary?.latest_run?.records_seen ?? "—", note: "Indicators plus ATT&CK records processed", icon: Database },
     { label: "Last refreshed", value: summary?.latest_run?.started_at ? new Date(summary.latest_run.started_at).toLocaleString() : "No run yet", note: "Latest published intelligence update", icon: RefreshCw },
   ];
