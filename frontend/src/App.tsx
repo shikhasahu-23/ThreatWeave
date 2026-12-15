@@ -115,25 +115,25 @@ const buildLocalQueries = (intent: DetectionIntent, platform: string, version: n
   if (research) {
     let query = "";
     if (platform === "splunk") {
-      query = \`index=YOUR_WINDOWS_INDEX sourcetype=XmlWinEventLog:Security EventCode=4625
+      query = `index=YOUR_WINDOWS_INDEX sourcetype=XmlWinEventLog:Security EventCode=4625
 | eval source_ip=coalesce(IpAddress, Source_Network_Address, src_ip), target_user=coalesce(TargetUserName, Target_Username, user)
 | where isnotnull(target_user) AND target_user!=""
 | bin _time span=5m
 | stats count as failed_attempts values(LogonType) as logon_types values(Computer) as destination_hosts by _time source_ip target_user
 | where failed_attempts >= 10
 | sort - failed_attempts
-| table _time source_ip target_user failed_attempts logon_types destination_hosts\`;
+| table _time source_ip target_user failed_attempts logon_types destination_hosts`;
     } else if (platform === "sentinel") {
-      query = \`// Requires Windows Security events in the SecurityEvent table.
+      query = `// Requires Windows Security events in the SecurityEvent table.
 SecurityEvent
 | where EventID == 4625
 | extend SourceIP = tostring(IpAddress), TargetAccount = tostring(TargetUserName)
 | where isnotempty(TargetAccount)
 | summarize FailedAttempts=count(), LogonTypes=make_set(LogonType), Hosts=make_set(Computer) by TargetAccount, SourceIP, bin(TimeGenerated, 5m)
 | where FailedAttempts >= 10
-| order by FailedAttempts desc\`;
+| order by FailedAttempts desc`;
     } else if (platform === "chronicle") {
-      query = \`// YARA-L 2.0. Confirm the Windows parser maps Event ID 4625 to USER_LOGIN and FAIL.
+      query = `// YARA-L 2.0. Confirm the Windows parser maps Event ID 4625 to USER_LOGIN and FAIL.
 rule windows_authentication_bruteforce {
   meta:
     author = "ThreatWeave"
@@ -153,17 +153,17 @@ rule windows_authentication_bruteforce {
     $failed_count = count($e.metadata.id)
   condition:
     $failed_count >= 10
-}\`;
+}`;
     } else {
-      query = \`title: Windows Authentication Brute Force
-id: \${intent.id.replace(/[^a-zA-Z0-9_-]/g, "_")}
+      query = `title: Windows Authentication Brute Force
+id: ${intent.id.replace(/[^a-zA-Z0-9_-]/g, "_")}
 status: experimental
 description: Detects 10 or more failed Windows logons for one account and source IP in five minutes.
 references:
   - https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/event-4625
   - https://sigmahq.io/docs/meta/correlations
 author: ThreatWeave
-date: \${new Date().toISOString().slice(0, 10)}
+date: ${new Date().toISOString().slice(0, 10)}
 tags:
   - attack.credential_access
   - attack.t1110
@@ -177,7 +177,7 @@ detection:
 falsepositives:
   - Approved vulnerability scanners or identity testing
   - Misconfigured services or stale saved credentials
-level: medium\`;
+level: medium`;
     }
     return {
       id: "local-" + intent.id + "-" + platform + "-v" + version, intent_id: intent.id,
