@@ -8,7 +8,7 @@ import {
 
 const DATA_ROOT = `${import.meta.env.BASE_URL}data/`;
 const readData = async (name: string) => {
-  const response = await fetch(DATA_ROOT + name, { cache: "no-store" });
+  const response = await fetch(`${DATA_ROOT}${name}?_=${Date.now()}`, { cache: "no-store" });
   if (!response.ok) throw new Error(`Unable to load ${name}`);
   return response.json();
 };
