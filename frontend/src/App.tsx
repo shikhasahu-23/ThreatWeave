@@ -38,7 +38,7 @@ const localApi = async (path: string, init?: RequestInit): Promise<Response> => 
     return new Response(JSON.stringify({ detail: "ThreatWeave Portfolio is a static, read-only deployment. Data refreshes run through GitHub Actions; browser-side writes are not enabled." }), { status: 501, headers: { "Content-Type": "application/json" } });
   }
   let data: any = [];
-  if (path.includes("/intelligence/summary")) { const summary = await readData("summary.json"); const all = await readAllIndicators(); data = { ...summary, indicators_total: all.length, active_indicators: all.filter((item: any) => item.status === "active").length, sources_total: summary.sources_total ?? 0 }; }
+  if (path.includes("/intelligence/summary")) { const summary = await readData("summary.json"); const currentSnapshot = await readData("indicators.json").catch(() => []); data = { ...summary, indicators_total: currentSnapshot.length, active_indicators: currentSnapshot.filter((item: any) => item.status === "active").length, sources_total: summary.sources_total ?? 0 }; }
   else if (path.includes("/intelligence/indicators")) data = await readAllIndicators();
   else if (path.includes("/intelligence/feeds")) data = await readData("feeds.json");
   else if (path.includes("/intelligence/attack-techniques")) data = await readData("attack-techniques.json");
