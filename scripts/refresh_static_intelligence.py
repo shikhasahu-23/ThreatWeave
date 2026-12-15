@@ -7,7 +7,6 @@ import io
 import ipaddress
 import json
 import os
-import re
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -154,23 +153,36 @@ def refresh_feodo() -> list[dict]:
     return rows
 
 
-def refresh_urlhaus() -> list[dict]:
-    auth_key = os.getenv("URLHAUS_AUTH_KEY", "").strip()
-    if not auth_key:
-        raise RuntimeError("Not configured: add the free URLHAUS_AUTH_KEY repository secret")
-    body = get_bytes(f"https://urlhaus-api.abuse.ch/v2/files/exports/{auth_key}/recent.csv").decode("utf-8-sig", errors="replace")
-    reader = csv.DictReader(line for line in body.splitlines() if not line.startswith("#"))
+def refresh_threatcluster() -> list[dict]:
+    payload = get_json("https://raw.githubusercontent.com/Jam0k/Public-Feeds-IOCs/main/feeds/all.json")
+    generated_at = payload.get("generated_at")
+    if not isinstance(payload.get("iocs"), list) or not payload["iocs"]:
+        raise ValueError("ThreatCluster snapshot contains no IOC records")
     rows = []
-    for row in reader:
-        value = (row.get("url") or "").strip()
-        if value.startswith(("http://", "https://")):
-            threat = (row.get("threat") or "malware distribution").strip()
-            tags = ["urlhaus", "malware-url"] + [tag.strip().lower() for tag in (row.get("tags") or "").split(",") if tag.strip()]
-            rows.append(indicator(value, "url", "URLhaus", f"Malware-hosting URL; threat classification: {threat}.", tags, "high", row.get("dateadded") or value))
+    for item in payload["iocs"]:
+        value = str(item.get("value") or "").strip().lower()
+        raw_type = str(item.get("type") or "").lower()
+        kind = {"ipv4": "ip", "ipv6": "ip", "domain": "domain"}.get(raw_type)
+        if not value or not kind:
+            continue
+        try:
+            if kind == "ip":
+                value = str(ipaddress.ip_address(value))
+            elif len(value) > 253 or "." not in value or any(not part or len(part) > 63 for part in value.rstrip(".").split(".")):
+                continue
+        except ValueError:
+            continue
+        row = indicator(value, kind, "ThreatCluster Public IOCs",
+                        "High-confidence public IOC snapshot; corroboration details are not included in the free GitHub export. Use for hunting and enrichment, not automatic blocking.",
+                        ["threatcluster", "community-aggregated", "30-day-window", "hunt-enrichment"],
+                        "medium", generated_at or value)
+        row["confidence"] = 75
+        row["source_url"] = "https://github.com/Jam0k/Public-Feeds-IOCs"
+        row["feed_generated_at"] = generated_at
+        rows.append(row)
     if not rows:
-        raise ValueError("URLhaus returned no valid URL records")
+        raise ValueError("ThreatCluster snapshot parsed no supported domain or IP indicators")
     return rows
-
 
 def external_feed(name: str, loader, previous: dict[str, dict]) -> tuple[list[dict], dict]:
     now = datetime.now(timezone.utc).isoformat()
@@ -205,7 +217,7 @@ def main() -> None:
     external = [
         ("OpenPhish Community", refresh_openphish),
         ("Feodo Tracker", refresh_feodo),
-        ("URLhaus", refresh_urlhaus),
+        ("ThreatCluster Public IOCs", refresh_threatcluster),
     ]
     feed_rows = []
     feed_results = []
@@ -215,7 +227,7 @@ def main() -> None:
         feed_results.append(result)
 
     # Preserve any existing third-party indicators if a source is temporarily unavailable.
-    managed_names = {name for name, _ in external}
+    managed_names = {name for name, _ in external} | {"URLhaus"}
     retained = [row for row in previous_indicators.values()
                 if row.get("indicator_type") != "cve"
                 and not any(src.get("name") in managed_names for src in row.get("sources", []) if isinstance(src, dict))]
