@@ -42,16 +42,14 @@ const localApi = async (path: string, init?: RequestInit): Promise<Response> => 
   else if (path.includes("/intelligence/indicators")) data = await readAllIndicators();
   else if (path.includes("/intelligence/feeds")) data = await readData("feeds.json");
   else if (path.includes("/intelligence/attack-techniques")) data = await readData("attack-techniques.json");
-  else if (path.includes("/detection-intents") && !path.includes("/candidates")) data = await readData("detection-intents.json");
+  else if (path.includes("/detection-intents") && !path.includes("/drafts")) data = await readData("detection-intents.json");
   else if (path.includes("/intelligence/pipeline/runs")) data = await readData("pipeline-runs.json");
   else if (path.includes("/intelligence/threat-graph")) {
     const graph = await readData("threat-graph.json");
     data = { nodes: graph.nodes || [], edges: (graph.edges || []).map((edge: any) => ({ ...edge, source: edge.source_entity_id, target: edge.target_entity_id })), truncated: false };
   } else if (path.includes("/intelligence/detection-opportunities")) data = await readData("detection-opportunities.json");
   else if (path.includes("/intelligence/cyber-news")) data = await readData("cyber-news.json");
-  else if (path.includes("/detection-effectiveness")) data = null;
-  else if (path.includes("/rules/") && path.includes("/test-runs")) data = [];
-  else if (path.includes("/detection-intents/") && path.includes("/candidates")) {
+  else if (path.includes("/detection-intents/") && path.includes("/rules")) {
     const id = path.split("/detection-intents/")[1]?.split("/")[0];
     const batches = await Promise.all(Array.from({ length: 6 }, (_, index) => readData(`rules-${index + 1}.json`)));
     data = batches.flat().filter((item: RuleCandidate) => item.intent_id === id);
@@ -66,10 +64,9 @@ type Summary = { indicators_total: number; active_indicators: number; sources_to
 type Indicator = { id: string; indicator_type: string; value: string; confidence: number; severity: string; status: string; description: string | null; tags: string[]; sources: string[]; cvss_score: number | null; created_at: string };
 type Feed = { name: string; status: string; last_run: string; records_seen: number; indicators_created: number };
 type DetectionIntent = { id: string; title: string; description: string; behavior: string; severity: string; target_platforms: string[]; attack_techniques?: string[]; status: string };
-type TestRun = { id:string; status:string; total_cases:number; passed_cases:number; failed_cases:number; case_results:{name:string;scenario_type:string;status:string;checks:{operator:string;value:string;passed:boolean}[]}[]; regression_report:{status:string;regressions:string[];improvements:string[]} };
 type RuleCandidate = { id: string; intent_id: string; name: string; platform: string; query: string; version: number; status: string; validation_status: string; validation_report: { errors: {code:string;message:string}[]; warnings: {code:string;message:string}[]; is_deployable: boolean; telemetry_coverage?: {score:number|null;status:string;matched_requirements:number;total_requirements:number} }; generation_metadata: {provider?:string;model?:string;prompt_version?:string;generated_at?:string;validation_scope?:string;indicator_type?:string;indicator_count?:number;research_sources?:{name:string;url:string;supports:string}[];telemetry_requirements?:string[];threshold_rationale?:string}; generator: string };
 type AttackTechnique = { id: string; external_id: string; name: string; description: string; platforms: string[]; tactics: string[]; is_subtechnique: boolean; revoked: boolean; deprecated: boolean; source_url: string };
-type PipelineRun = { run_id: string; status: string; trigger: string; indicators_enriched: number; opportunities_found: number; candidates_created: number; candidates_skipped: number; started_at: string; completed_at: string | null; error_message: string | null; stage_results: Record<string, {status: string; reason?: string; error?: string}> };
+type PipelineRun = { run_id: string; status: string; trigger: string; indicators_enriched: number; opportunities_found: number; drafts_created: number; drafts_skipped: number; started_at: string; completed_at: string | null; error_message: string | null; stage_results: Record<string, {status: string; reason?: string; error?: string}> };
 type ThreatNode = { id: string; entity_type: string; external_id: string; name: string; description?: string; impact: string | null; source_name: string; source_reference: string; source_url: string | null; revoked: boolean; deprecated: boolean };
 type ThreatEdge = { id: string; source: string; target: string; relationship_type: string; assertion_status: string; source_name: string; source_reference: string; source_url: string | null };
 type ThreatGraph = { nodes: ThreatNode[]; edges: ThreatEdge[]; truncated: boolean };
@@ -258,10 +255,7 @@ function App() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [intents, setIntents] = useState<DetectionIntent[]>([]);
-  const [candidates, setCandidates] = useState<RuleCandidate[]>([]);
-  const [testSuiteJson, setTestSuiteJson] = useState(JSON.stringify({cases:[{name:"Required process telemetry",scenario_type:"positive",fixture:{process_name:"powershell.exe"},assertions:[{operator:"contains",value:"process_name"}]}]},null,2));
-  const [testRuns, setTestRuns] = useState<Record<string,TestRun>>({});
-  const [runningTests, setRunningTests] = useState<Record<string,boolean>>({});
+  const [drafts, setDrafts] = useState<RuleCandidate[]>([]);
   const [selectedIntentId, setSelectedIntentId] = useState("");
   const [intentTitle, setIntentTitle] = useState("");
   const [intentDescription, setIntentDescription] = useState("");
@@ -279,7 +273,6 @@ function App() {
   const [uploadingCsv, setUploadingCsv] = useState(false);
   const [libraryQuery, setLibraryQuery] = useState("");
   const [libraryPlatform, setLibraryPlatform] = useState("");
-  const [libraryValidation, setLibraryValidation] = useState("");
   const [libraryTactic, setLibraryTactic] = useState("");
   const [libraryTechnique, setLibraryTechnique] = useState("");
   const [libraryOffset, setLibraryOffset] = useState(0);
@@ -294,8 +287,6 @@ function App() {
   const [selectedGraphNodeId, setSelectedGraphNodeId] = useState("");
   const [pipelineRuns, setPipelineRuns] = useState<PipelineRun[]>([]);
   const [pipelineQueued, setPipelineQueued] = useState(false);
-  const [effectiveness, setEffectiveness] = useState<any>(null);
-  const [loadingEffectiveness, setLoadingEffectiveness] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -388,28 +379,18 @@ function App() {
         if (!rulesResponse.ok) throw new Error("Unable to load the rule library.");
         const staticRules: RuleCandidate[] = await rulesResponse.json();
         const localRules = readBrowserDrafts<RuleCandidate>(LOCAL_RULES_KEY);
-        setCandidates([...localRules, ...staticRules].filter((item, index, all) => all.findIndex(other => other.id === item.id) === index));
+        setDrafts([...localRules, ...staticRules].filter((item, index, all) => all.findIndex(other => other.id === item.id) === index));
         return;
       }
       const currentId = selectedIntentId || mergedIntents[0]?.id || "";
       if (!selectedIntentId && currentId) setSelectedIntentId(currentId);
       if (currentId) {
-        const rulesResponse = await localApi(`/api/v1/detection-intents/${currentId}/candidates`);
-        if (!rulesResponse.ok) throw new Error("Unable to load rule candidates.");
-        const loadedCandidates: RuleCandidate[] = await rulesResponse.json();
+        const rulesResponse = await localApi(`/api/v1/detection-intents/${currentId}/rules`);
+        if (!rulesResponse.ok) throw new Error("Unable to load generated detection drafts.");
+        const loadedDrafts: RuleCandidate[] = await rulesResponse.json();
         const localRules = readBrowserDrafts<RuleCandidate>(LOCAL_RULES_KEY).filter(item => item.intent_id === currentId);
-        setCandidates([...localRules, ...loadedCandidates].filter((item, index, all) => all.findIndex(other => other.id === item.id) === index));
-        const history = await Promise.all(loadedCandidates.slice(0, 20).map(async candidate => {
-          const response = await localApi(`/api/v1/rules/${candidate.id}/test-runs`);
-          if (!response.ok) return null;
-          const runs: TestRun[] = await response.json();
-          return runs.length ? [candidate.id, runs[0]] as const : null;
-        }));
-        setTestRuns(current => ({
-          ...current,
-          ...Object.fromEntries(history.filter((item): item is readonly [string, TestRun] => item !== null)),
-        }));
-      } else setCandidates([]);
+        setDrafts([...localRules, ...loadedDrafts].filter((item, index, all) => all.findIndex(other => other.id === item.id) === index));
+      } else setDrafts([]);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to load detection engineering data.");
     }
@@ -453,11 +434,11 @@ function App() {
     try {
       const existing = readBrowserDrafts<RuleCandidate>(LOCAL_RULES_KEY);
       const generated = targetPlatforms.map(platform => {
-        const latest = [...existing, ...candidates].filter(item => item.intent_id === intent.id && item.platform === platform).reduce((max, item) => Math.max(max, item.version || 0), 0);
+        const latest = [...existing, ...drafts].filter(item => item.intent_id === intent.id && item.platform === platform).reduce((max, item) => Math.max(max, item.version || 0), 0);
         return buildLocalQueries(intent, platform, latest + 1);
       });
       writeBrowserDrafts(LOCAL_RULES_KEY, [...generated, ...existing.filter(item => !generated.some(next => next.id === item.id))]);
-      setCandidates(current => [...generated, ...current.filter(item => !generated.some(next => next.id === item.id))]);
+      setDrafts(current => [...generated, ...current.filter(item => !generated.some(next => next.id === item.id))]);
       setNotice(generated.length + " query draft(s) generated locally. Review field mappings, syntax and telemetry before using them in production.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to save generated queries in browser storage.");
@@ -469,21 +450,19 @@ function App() {
       const params = new URLSearchParams({ limit: "500", offset: String(libraryOffset) });
       if (libraryQuery.trim()) params.set("q", libraryQuery.trim());
       if (libraryPlatform) params.set("platform", libraryPlatform);
-      if (libraryValidation) params.set("validation_status", libraryValidation);
       const response = await localApi(`/api/v1/rules?${params.toString()}`);
       if (!response.ok) throw new Error("Unable to load the rule library.");
       const staticRules: RuleCandidate[] = await response.json();
       const localRules = readBrowserDrafts<RuleCandidate>(LOCAL_RULES_KEY);
       const merged = [...localRules, ...staticRules].filter((item, index, all) => all.findIndex(other => other.id === item.id) === index);
-      setCandidates(merged.filter(item =>
+      setDrafts(merged.filter(item =>
         (!libraryQuery.trim() || item.name.toLowerCase().includes(libraryQuery.toLowerCase()) || item.query.toLowerCase().includes(libraryQuery.toLowerCase())) &&
-        (!libraryPlatform || item.platform === libraryPlatform) &&
-        (!libraryValidation || item.validation_status === libraryValidation)
+        (!libraryPlatform || item.platform === libraryPlatform)
       ));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to load the rule library.");
     }
-  }, [libraryQuery, libraryPlatform, libraryValidation, libraryOffset]);
+  }, [libraryQuery, libraryPlatform, libraryOffset]);
 
   useEffect(() => {
     if (page === "Rule library") {
@@ -493,24 +472,6 @@ function App() {
       })();
     }
   }, [page, loadRuleLibrary, loadDetectionData, loadAttackCatalog]);
-
-  const runCandidateTests = async (candidateId: string) => {
-    setRunningTests(current => ({...current,[candidateId]:true}));
-    setError(""); setNotice("");
-    try {
-      const suite = JSON.parse(testSuiteJson);
-      const response = await localApi(`/api/v1/rules/${candidateId}/test-runs`, {
-        method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(suite),
-      });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.detail || "Unable to run offline test suite.");
-      setTestRuns(current => ({...current,[candidateId]:body}));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Invalid test suite JSON or test run failed.");
-    } finally {
-      setRunningTests(current => ({...current,[candidateId]:false}));
-    }
-  };
 
   const loadOpportunities = useCallback(async () => {
     setLoadingOpportunities(true);
@@ -612,23 +573,6 @@ function App() {
   useEffect(() => {
     if (page === "Correlation") void loadOpportunities();
   }, [page, loadOpportunities]);
-
-  const loadEffectiveness = useCallback(async () => {
-    setLoadingEffectiveness(true);
-    try {
-      const response = await localApi(`/api/v1/detection-effectiveness`);
-      if (!response.ok) throw new Error("Unable to load detection effectiveness metrics.");
-      setEffectiveness(await response.json());
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to load detection effectiveness metrics.");
-    } finally {
-      setLoadingEffectiveness(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (page === "Effectiveness") void loadEffectiveness();
-  }, [page, loadEffectiveness]);
 
   const loadPipelineRuns = useCallback(async () => {
     try {
@@ -770,7 +714,7 @@ function App() {
     (!attackTechniqueFilter || item.external_id === attackTechniqueFilter) &&
     [item.external_id, item.name, item.description, ...item.tactics, ...item.platforms].join(" ").toLowerCase().includes(attackSearch.toLowerCase())
   );
-  const filteredLibraryCandidates = candidates.filter(candidate => {
+  const filteredLibraryDrafts = drafts.filter(candidate => {
     const intent = intents.find(x => x.id === candidate.intent_id);
     const techniques = intent?.attack_techniques || [];
     const tacticMatch = !libraryTactic || techniques.some(id => attackTechniques.some(t => t.external_id === id && t.tactics.includes(libraryTactic)));
@@ -779,7 +723,7 @@ function App() {
     const platformMatch = !libraryPlatform || candidate.platform === libraryPlatform;
     return tacticMatch && techniqueMatch && queryMatch && platformMatch;
   });
-  const libraryGroups = Object.values(filteredLibraryCandidates.reduce<Record<string, { key: string; title: string; subtitle: string; candidates: RuleCandidate[] }>>((groups, candidate) => {
+  const libraryGroups = Object.values(filteredLibraryDrafts.reduce<Record<string, { key: string; title: string; subtitle: string; drafts: RuleCandidate[] }>>((groups, candidate) => {
     const intent = intents.find(x => x.id === candidate.intent_id);
     const rawTitle = intent?.title || candidate.name;
     const iocBatch = rawTitle.match(/^ThreatWeave Active IOC Coverage:\s*([a-z0-9_-]+):(\d+)$/i);
@@ -817,11 +761,11 @@ function App() {
     const key = kind ? `ioc::${kind}` : candidate.intent_id + "::" + candidate.name;
     const title = kind ? (names[kind] || (kind.startsWith("cve-cwe-") ? `CVE Weakness Group · ${kind.replace("cve-cwe-","CWE-").toUpperCase()}` : `${kind.toUpperCase()} Indicator Monitoring`)) : rawTitle;
     const subtitle = kind ? `Grouped active ${kind.toUpperCase()} indicators · separate batches and language versions` : (intent?.description || candidate.name);
-    if (!groups[key]) groups[key] = { key, title, subtitle, candidates: [] };
-    groups[key].candidates.push(candidate);
+    if (!groups[key]) groups[key] = { key, title, subtitle, drafts: [] };
+    groups[key].drafts.push(candidate);
     return groups;
   }, {}));
-  const latestGeneratedCandidates = Object.values(candidates.filter(candidate => candidate.intent_id === selectedIntentId).reduce<Record<string, RuleCandidate>>((latest, candidate) => {
+  const latestGeneratedDrafts = Object.values(drafts.filter(candidate => candidate.intent_id === selectedIntentId).reduce<Record<string, RuleCandidate>>((latest, candidate) => {
     if (!latest[candidate.platform] || candidate.version > latest[candidate.platform].version) latest[candidate.platform] = candidate;
     return latest;
   }, {}));
@@ -959,7 +903,7 @@ function App() {
           </tbody></table></div>
         </section>
         <section className="panel feed-panel"><div className="panelhead"><div><b>Automated pipeline history</b><p>Feed ingestion, enrichment, correlation and draft candidate generation</p></div><button onClick={loadPipelineRuns}><RefreshCw size={15}/> Refresh</button></div>
-          {pipelineRuns.length ? pipelineRuns.map(run=><article className="pipeline-run" key={run.run_id}><div className="pipeline-run-head"><b>{run.status.replaceAll("_"," ")}</b><small>{new Date(run.started_at).toLocaleString()} · {run.trigger}</small></div><div className="pipeline-run-metrics"><span>{run.indicators_enriched} enriched</span><span>{run.opportunities_found} opportunities</span><span>{run.candidates_created} candidates created</span><span>{run.candidates_skipped} skipped</span></div><div className="pipeline-stages">{Object.entries(run.stage_results||{}).map(([name,stage])=><span key={name} className={stage.status==="failed"?"stage-failed":stage.status==="partial"?"stage-partial":"stage-ok"}>{name.replaceAll("_"," ")}: {stage.status}</span>)}</div>{run.error_message&&<small className="muted">{run.error_message}</small>}</article>) : <p className="muted">No pipeline runs yet. Run the full pipeline to process available intelligence and prepare draft candidates.</p>}
+          {pipelineRuns.length ? pipelineRuns.map(run=><article className="pipeline-run" key={run.run_id}><div className="pipeline-run-head"><b>{run.status.replaceAll("_"," ")}</b><small>{new Date(run.started_at).toLocaleString()} · {run.trigger}</small></div><div className="pipeline-run-metrics"><span>{run.indicators_enriched} enriched</span><span>{run.opportunities_found} opportunities</span><span>{run.drafts_created} drafts created</span><span>{run.drafts_skipped} skipped</span></div><div className="pipeline-stages">{Object.entries(run.stage_results||{}).map(([name,stage])=><span key={name} className={stage.status==="failed"?"stage-failed":stage.status==="partial"?"stage-partial":"stage-ok"}>{name.replaceAll("_"," ")}: {stage.status}</span>)}</div>{run.error_message&&<small className="muted">{run.error_message}</small>}</article>) : <p className="muted">No pipeline runs yet. Run the full pipeline to process available intelligence and prepare draft drafts.</p>}
         </section>
         <section className="panel feed-panel"><div className="panelhead"><div><b>Feed activity</b><p>Recent ingestion status</p></div></div>
           {feeds.length ? feeds.map(feed => <div className="feed-row" key={feed.name}><div><b>{feed.name}</b><small>{feed.last_run ? new Date(feed.last_run).toLocaleString() : "No run time"}</small></div><span className={feed.status === "succeeded" ? "feed-ok" : "feed-fail"}>{feed.status}</span><small>{feed.records_seen.toLocaleString()} records · {feed.indicators_created.toLocaleString()} new</small></div>) : <p className="muted">No feed runs recorded. Start with the CISA KEV sync.</p>}
@@ -1093,7 +1037,7 @@ function App() {
               <button className="primary-action" onClick={createIntent} disabled={creatingIntent}>{creatingIntent?"Saving intent…":"Save detection intent"}</button>
             </div>
           </article>
-          <article className="panel"><div className="panelhead"><div><b>Generate candidates</b><p>Build drafts locally from free, deterministic platform templates.</p></div></div>
+          <article className="panel"><div className="panelhead"><div><b>Generate detection drafts</b><p>Build platform-specific query drafts locally from deterministic templates.</p></div></div>
             <div className="intent-form">
               <label>SAVED DETECTION INTENT</label><select value={selectedIntentId} onChange={e=>{const id=e.target.value;setSelectedIntentId(id);const found=intents.find(x=>x.id===id);if(found)setTargetPlatforms(found.target_platforms);}}><option value="">Select a detection intent</option>{intents.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}</select>
               <label>GENERATE QUERIES FOR</label><div className="platform-options">{["splunk","sentinel","chronicle","sigma"].map(platform=><label className={"platform-choice platform-"+platform} key={platform}><input type="checkbox" checked={targetPlatforms.includes(platform)} onChange={e=>setTargetPlatforms(old=>e.target.checked?[...old,platform]:old.filter(x=>x!==platform))}/><span>{platform==="sentinel"?"Sentinel KQL":platform==="chronicle"?"Chronicle YARA-L":platform==="sigma"?"Sigma YAML":"Splunk SPL"}</span></label>)}</div>
@@ -1104,8 +1048,8 @@ function App() {
             </div>
           </article>
         </section>
-        <section className="panel intel-panel"><div className="panelhead"><div><b>Generated query formats</b><p>One latest query per language for the selected use case. Earlier versions remain in the Rule Library.</p></div><span>{latestGeneratedCandidates.length} formats</span></div>
-          {latestGeneratedCandidates.length ? latestGeneratedCandidates.map(candidate=><article className={"candidate-card language-"+candidate.platform} key={candidate.id}>
+        <section className="panel intel-panel"><div className="panelhead"><div><b>Generated query formats</b><p>One latest query per language for the selected use case. Earlier versions remain in the Rule Library.</p></div><span>{latestGeneratedDrafts.length} formats</span></div>
+          {latestGeneratedDrafts.length ? latestGeneratedDrafts.map(candidate=><article className={"candidate-card language-"+candidate.platform} key={candidate.id}>
             <div className="candidate-title"><div><b>{candidate.platform==="sentinel"?"Microsoft Sentinel KQL":candidate.platform==="chronicle"?"Google SecOps YARA-L 2.0":candidate.platform==="sigma"?"Sigma YAML":"Splunk SPL"}</b><small>{candidate.name} · Latest version v{candidate.version}</small></div><button className="copy-query" onClick={()=>navigator.clipboard?.writeText(candidate.query).then(()=>setNotice("Query copied to clipboard."))}>Copy query</button></div>
             <pre>{candidate.query}</pre>
             {candidate.generation_metadata?.research_sources?.length ? <div className="research-evidence"><b>Research evidence &amp; telemetry requirements</b>
@@ -1118,7 +1062,7 @@ function App() {
       </> : page === "Rule library" ? <>
         <section className="banner"><Database/><div><b>Detection rule library · one use case, versioned queries</b><p>Rules are grouped by detection use case and language. CVEs are grouped by NVD CWE weakness category. CWE describes vulnerability type; ATT&CK describes adversary behaviour, so IOC-only matches are not given artificial technique mappings.</p></div><span>VERSIONED</span></section>
         <section className="panel intel-panel">
-          <div className="panelhead"><div><b>Rule library</b><p>Find a use case, then choose the language and version you need.</p></div><span>{libraryGroups.length} use cases · {filteredLibraryCandidates.length} versions</span></div>
+          <div className="panelhead"><div><b>Rule library</b><p>Find a use case, then choose the language and version you need.</p></div><span>{libraryGroups.length} use cases · {filteredLibraryDrafts.length} versions</span></div>
           <div className="searchbar"><Search size={16}/><input value={libraryQuery} onChange={e=>{setLibraryQuery(e.target.value);setLibraryOffset(0);}} placeholder="Search rule names or query text…"/></div>
           <div className="library-filters">
             <select value={libraryTactic} onChange={e=>setLibraryTactic(e.target.value)}><option value="">All tactics</option>{[...new Set(attackTechniques.flatMap(x=>x.tactics))].sort().map(t=><option key={t} value={t}>{t.replaceAll("_"," ")}</option>)}</select>
@@ -1128,15 +1072,15 @@ function App() {
             <button onClick={()=>void loadRuleLibrary()}><RefreshCw size={15}/> Refresh</button>
           </div>
           {libraryGroups.map(group=><article className="library-usecase" key={group.key}>
-            <div className="library-usecase-head"><div><b>{group.title}</b><small>{group.subtitle} · {group.candidates.length} language/version records</small></div><span>{group.key.startsWith("ioc::")?"IOC USE CASE":"USE CASE"}</span></div>
-            {Object.values(group.candidates.reduce<Record<string, RuleCandidate[]>>((batches, candidate) => { (batches[candidate.intent_id] ||= []).push(candidate); return batches; }, {})).map(batchCandidates=>{
-              const batchIntent=intents.find(x=>x.id===batchCandidates[0]?.intent_id);
+            <div className="library-usecase-head"><div><b>{group.title}</b><small>{group.subtitle} · {group.drafts.length} language/version records</small></div><span>{group.key.startsWith("ioc::")?"IOC USE CASE":"USE CASE"}</span></div>
+            {Object.values(group.drafts.reduce<Record<string, RuleCandidate[]>>((batches, candidate) => { (batches[candidate.intent_id] ||= []).push(candidate); return batches; }, {})).map(batchDrafts=>{
+              const batchIntent=intents.find(x=>x.id===batchDrafts[0]?.intent_id);
               const batchTitle=batchIntent?.title||"Detection use case";
               const batchMatch=batchTitle.match(/^ThreatWeave Active IOC Coverage:\s*([a-z0-9_-]+):(\d+)$/i);
-              const batchKey=batchCandidates[0]?.intent_id||group.key;
+              const batchKey=batchDrafts[0]?.intent_id||group.key;
               return <section className="library-batch" key={batchKey}>
-                {batchMatch&&<div className="library-batch-head"><b>Indicator set</b><span>{batchCandidates[0]?.generation_metadata?.indicator_count??"—"} active indicators{batchMatch[1].startsWith("cve-cwe-")?` · ${batchMatch[1].replace("cve-cwe-","CWE-")}`:""}</span></div>}
-                <div className="library-platform-grid">{Object.entries(batchCandidates.reduce<Record<string, RuleCandidate[]>>((byPlatform, candidate) => { (byPlatform[candidate.platform] ||= []).push(candidate); return byPlatform; }, {})).map(([platform, versions])=>{
+                {batchMatch&&<div className="library-batch-head"><b>Indicator set</b><span>{batchDrafts[0]?.generation_metadata?.indicator_count??"—"} active indicators{batchMatch[1].startsWith("cve-cwe-")?` · ${batchMatch[1].replace("cve-cwe-","CWE-")}`:""}</span></div>}
+                <div className="library-platform-grid">{Object.entries(batchDrafts.reduce<Record<string, RuleCandidate[]>>((byPlatform, candidate) => { (byPlatform[candidate.platform] ||= []).push(candidate); return byPlatform; }, {})).map(([platform, versions])=>{
                   const ordered=[...versions].sort((a,b)=>b.version-a.version);
                   const selectionKey=group.key+"::"+batchKey+"::"+platform;
                   const selected=ordered.find(item=>item.version===libraryVersionSelection[selectionKey])||ordered[0];
@@ -1150,7 +1094,7 @@ function App() {
                   const platformName=platform==="sentinel"?"Microsoft Sentinel KQL":platform==="chronicle"?"Google SecOps YARA-L 2.0":platform==="sigma"?"Sigma YAML":platform==="crowdstrike"?"CrowdStrike":"Splunk SPL";
                   return <section className={"library-platform language-"+platform} key={platform}>
                     <div className="library-platform-head"><b>{platformName}</b><label>VERSION <select value={selected.version} onChange={e=>setLibraryVersionSelection(old=>({...old,[selectionKey]:Number(e.target.value)}))}>{ordered.map(version=><option key={version.id} value={version.version}>v{version.version}{version===ordered[0]?" · Latest":""}</option>)}</select></label></div>
-                    <div className="library-platform-meta"><span>{isIoc?"Threat-intel maintained":selected.generator}</span><span>{selected.validation_status}</span></div>
+                    <div className="library-platform-meta"><span>{isIoc?"Threat-intel maintained":selected.generator}</span><span>Draft · verify before use</span></div>
                     <pre>{selected.query}</pre>
                     <button className="copy-query" onClick={()=>navigator.clipboard?.writeText(selected.query).then(()=>setNotice("Query copied to clipboard."))}>Copy {platformName} query</button>
                     <div className="rule-attack-context">
@@ -1162,36 +1106,8 @@ function App() {
               </section>;
             })}
           </article>)}
-          {filteredLibraryCandidates.length===0&&<p className="no-data">No rules match the selected filters.</p>}
-          <div className="library-pagination"><button disabled={libraryOffset===0} onClick={()=>setLibraryOffset(x=>Math.max(0,x-100))}>Previous</button><span>Showing {libraryOffset+1}–{libraryOffset+candidates.length}</span><button disabled={candidates.length<100} onClick={()=>setLibraryOffset(x=>x+100)}>Next</button></div>
-        </section>
-      </> : page === "Effectiveness" ? <>
-        <section className="banner"><Activity/><div><b>Detection quality and ATT&CK coverage</b><p>Transparent workflow-readiness indicators based on explicit mappings, validation, telemetry hints and offline test runs.</p></div><span>PRIORITIZATION</span></section>
-        <div className="effectiveness-toolbar"><small>Historical database metrics are not refreshed in the static portfolio</small><button disabled title="Effectiveness metrics require live test-run data"><RefreshCw size={14} className={loadingEffectiveness?"spin":""}/> Refresh metrics</button></div>
-        {effectiveness ? <>
-          <section className="stats">
-            {[
-              {label:"ATT&CK techniques covered",value:`${effectiveness.summary.covered_techniques}/${effectiveness.summary.active_techniques}`,note:`${effectiveness.summary.coverage_percent}% explicit coverage`},
-              {label:"Coverage gaps",value:effectiveness.summary.coverage_gaps,note:"Active techniques without a mapped intent"},
-              {label:"Detection intents",value:effectiveness.summary.detection_intents,note:`${effectiveness.summary.intents_with_candidates} with candidates`},
-              {label:"Average readiness",value:`${effectiveness.summary.average_readiness}%`,note:"Equal-weight workflow readiness score"},
-            ].map(item=><article key={item.label}><div>{item.label}<Activity size={17}/></div><strong>{item.value}</strong><small>{item.note}</small></article>)}
-          </section>
-          <section className="panel intel-panel"><div className="panelhead"><div><b>ATT&CK tactic coverage</b><p>Exact technique ID mappings from detection intents, not inferred query behavior.</p></div><span>{effectiveness.tactics.length} tactics</span></div>
-            {effectiveness.tactics.length?effectiveness.tactics.map((t:any)=><div className="coverage-row" key={t.tactic}><div><b>{t.tactic.replaceAll("_"," ")}</b><small>{t.covered_count}/{t.technique_count} techniques</small></div><div className="coverage-track"><span style={{width:`${t.coverage_percent}%`}}/></div><strong>{t.coverage_percent}%</strong></div>):<p className="no-data">No ATT&CK techniques loaded yet. Sync the ATT&CK catalog to populate coverage.</p>}
-          </section>
-          <section className="panel intel-panel"><div className="panelhead"><div><b>Detection readiness</b><p>Per-intent score with its underlying dimensions.</p></div><span>{effectiveness.detections.length} intents</span></div>
-            {effectiveness.detections.length?effectiveness.detections.map((d:any)=><article className="readiness-card" key={d.intent_id}><div className="readiness-head"><div><b>{d.title}</b><small>{d.severity.toUpperCase()} · {d.technique_ids.length?d.technique_ids.join(", "):"No explicit ATT&CK mapping"}</small></div><strong>{d.readiness_score}%</strong></div><div className="coverage-track"><span style={{width:`${d.readiness_score}%`}}/></div><div className="readiness-dimensions">{d.dimensions.map((x:any)=><span key={x.name}>{x.name}: <b>{x.status==="not_assessed"||x.status==="not_tested"?"Not assessed":x.score+"%"}</b></span>)}</div><div className="platform-readiness">{d.platforms.map((p:any)=><span key={p.candidate_id}>{p.platform} · v{p.version} · validation {p.validation_status} · tests {p.test_status}</span>)}</div></article>):<p className="no-data">Create detection intents and candidates to calculate readiness.</p>}
-          </section>
-          <section className="panel intel-panel"><div className="panelhead"><div><b>Uncovered ATT&CK techniques</b><p>Prioritization candidates; not claims that every technique should have a detection.</p></div><span>{effectiveness.summary.coverage_gaps} gaps</span></div><div className="table-wrap"><table><thead><tr><th>TECHNIQUE</th><th>TACTICS</th><th>PLATFORMS</th></tr></thead><tbody>{effectiveness.techniques.filter((t:any)=>!t.covered).slice(0,100).map((t:any)=><tr key={t.technique_id}><td><b>{t.technique_id} · {t.name}</b></td><td>{t.tactics.join(", ")||"—"}</td><td>{t.platforms.join(", ")||"—"}</td></tr>)}</tbody></table></div></section>
-          <section className="panel intel-panel"><div className="panelhead"><div><b>Scoring methodology</b><p>Read before interpreting the dashboard.</p></div></div><p className="methodology">{effectiveness.methodology.readiness_score}</p><p className="methodology">{effectiveness.methodology.attck_coverage}</p><ul className="limitations">{effectiveness.methodology.limitations.map((item:string)=><li key={item}>{item}</li>)}</ul></section>
-        </>:<div className="panel no-data">{loadingEffectiveness?"Loading effectiveness metrics…":"No metrics available."}</div>}
-      </> : page === "Validation" || page === "Review queue" ? <>
-        <section className="banner"><ShieldCheck/><div><b>{page}</b><p>This section is no longer part of the simplified workspace.</p></div><span>HIDDEN</span></section>
-        <section className="panel intel-panel"><div className="panelhead"><div><b>Candidate inventory</b><p>Select an intent to inspect its candidates.</p></div><span>{candidates.length} candidates</span></div>
-          <div className="field"><label>Offline test suite (JSON)</label><textarea rows={8} value={testSuiteJson} onChange={e=>setTestSuiteJson(e.target.value)} spellCheck={false}/><small className="muted">Assertions inspect query text only. Fixtures are context; they are not executed as events.</small></div>
-          <select className="intent-select" value={selectedIntentId} onChange={e=>setSelectedIntentId(e.target.value)}><option value="">Select intent</option>{intents.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}</select>
-          {candidates.map(candidate=><article className="candidate-card" key={candidate.id}><div className="candidate-title"><div><b>{candidate.name}</b><small>{candidate.platform.toUpperCase()} · V{candidate.version}</small></div><span>{candidate.validation_status}</span></div><pre>{candidate.query}</pre><button disabled title="Test execution requires a backend">{runningTests[candidate.id]?"Running offline checks…":"Run offline checks"}</button>{testRuns[candidate.id]&&<div className="test-report"><b>{testRuns[candidate.id].status.toUpperCase()} · {testRuns[candidate.id].passed_cases}/{testRuns[candidate.id].total_cases} cases passed</b><small>Regression: {testRuns[candidate.id].regression_report.status}</small>{testRuns[candidate.id].case_results.map(result=><small key={result.name}>{result.status==="passed"?"✓":"✕"} {result.name} · {result.scenario_type}</small>)}{testRuns[candidate.id].regression_report.regressions.map(name=><small key={name}>Regression: {name}</small>)}</div>}<small className="muted">Not approved · Not deployable</small></article>)}
+          {filteredLibraryDrafts.length===0&&<p className="no-data">No rules match the selected filters.</p>}
+          <div className="library-pagination"><button disabled={libraryOffset===0} onClick={()=>setLibraryOffset(x=>Math.max(0,x-100))}>Previous</button><span>Showing {libraryOffset+1}–{libraryOffset+drafts.length}</span><button disabled={drafts.length<100} onClick={()=>setLibraryOffset(x=>x+100)}>Next</button></div>
         </section>
       </> : <>
         <section className="columns overview-workflow">
@@ -1220,7 +1136,7 @@ function App() {
           </article>
         </section>
       </>}
-      <div className="footnote"><AlertTriangle size={15}/> Intelligence feed content is treated as untrusted evidence. Generated detections remain candidates until validated and approved; production deployment is disabled.</div>
+      <div className="footnote"><AlertTriangle size={15}/> Intelligence feed content is treated as untrusted evidence. Generated detections are drafts. Verify telemetry, field mappings, syntax and false positives before production use; deployment is not enabled.</div>
       <footer>THREATWEAVE　•　THREAT INTELLIGENCE &amp; DETECTION ENGINEERING</footer>
     </main>
   </div>;
