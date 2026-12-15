@@ -302,3 +302,13 @@
 .timeline-entry b{font-size:12px}
 .timeline-entry p{font-size:11px;line-height:1.5;color:var(--muted,#94a3b8);margin:3px 0 0}
 .timeline-muted i{background:var(--muted,#94a3b8)}
+
+
+/* Overview: connected intelligence sources */
+.source-overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:14px}
+.source-overview-card{min-width:0;padding:15px;border:1px solid var(--border,rgba(148,163,184,.2));border-radius:12px;background:rgba(148,163,184,.035);display:flex;flex-direction:column;gap:7px}
+.source-overview-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.source-overview-head b{font-size:13px;line-height:1.4}
+.source-overview-card>strong{font-size:25px;line-height:1.1;margin-top:5px}
+.source-overview-card>small{font-size:11px;color:var(--muted,#94a3b8)}
+.source-overview-foot{display:flex;flex-direction:column;gap:4px;padding-top:8px;border-top:1px solid var(--border,rgba(148,163,184,.15));font-size:10px;color:var(--muted,#94a3b8)}
