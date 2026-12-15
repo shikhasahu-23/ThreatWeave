@@ -52,7 +52,7 @@ const localApi = async (path: string, init?: RequestInit): Promise<Response> => 
   else if (path.includes("/detection-intents/") && path.includes("/rules")) {
     const id = path.split("/detection-intents/")[1]?.split("/")[0];
     const batches = await Promise.all(Array.from({ length: 6 }, (_, index) => readData(`rules-${index + 1}.json`)));
-    data = batches.flat().filter((item: RuleCandidate) => item.intent_id === id);
+    data = batches.flat().filter((item: RuleDraft) => item.intent_id === id);
   } else if (path.includes("/rules")) {
     const batches = await Promise.all(Array.from({ length: 6 }, (_, index) => readData(`rules-${index + 1}.json`)));
     data = batches.flat();
@@ -64,7 +64,7 @@ type Summary = { indicators_total: number; active_indicators: number; sources_to
 type Indicator = { id: string; indicator_type: string; value: string; confidence: number; severity: string; status: string; description: string | null; tags: string[]; sources: string[]; cvss_score: number | null; created_at: string };
 type Feed = { name: string; status: string; last_run: string; records_seen: number; indicators_created: number };
 type DetectionIntent = { id: string; title: string; description: string; behavior: string; severity: string; target_platforms: string[]; attack_techniques?: string[]; status: string };
-type RuleCandidate = { id: string; intent_id: string; name: string; platform: string; query: string; version: number; status: string; validation_status: string; validation_report: { errors: {code:string;message:string}[]; warnings: {code:string;message:string}[]; is_deployable: boolean; telemetry_coverage?: {score:number|null;status:string;matched_requirements:number;total_requirements:number} }; generation_metadata: {provider?:string;model?:string;prompt_version?:string;generated_at?:string;validation_scope?:string;indicator_type?:string;indicator_count?:number;research_sources?:{name:string;url:string;supports:string}[];telemetry_requirements?:string[];threshold_rationale?:string}; generator: string };
+type RuleDraft = { id: string; intent_id: string; name: string; platform: string; query: string; version: number; status: string; validation_status: string; validation_report: { errors: {code:string;message:string}[]; warnings: {code:string;message:string}[]; is_deployable: boolean; telemetry_coverage?: {score:number|null;status:string;matched_requirements:number;total_requirements:number} }; generation_metadata: {provider?:string;model?:string;prompt_version?:string;generated_at?:string;validation_scope?:string;indicator_type?:string;indicator_count?:number;research_sources?:{name:string;url:string;supports:string}[];telemetry_requirements?:string[];threshold_rationale?:string}; generator: string };
 type AttackTechnique = { id: string; external_id: string; name: string; description: string; platforms: string[]; tactics: string[]; is_subtechnique: boolean; revoked: boolean; deprecated: boolean; source_url: string };
 type PipelineRun = { run_id: string; status: string; trigger: string; indicators_enriched: number; opportunities_found: number; drafts_created: number; drafts_skipped: number; started_at: string; completed_at: string | null; error_message: string | null; stage_results: Record<string, {status: string; reason?: string; error?: string}> };
 type ThreatNode = { id: string; entity_type: string; external_id: string; name: string; description?: string; impact: string | null; source_name: string; source_reference: string; source_url: string | null; revoked: boolean; deprecated: boolean };
@@ -106,7 +106,7 @@ const getResearchProfile = (intent: DetectionIntent) => {
   };
 };
 
-const buildLocalQueries = (intent: DetectionIntent, platform: string, version: number): RuleCandidate => {
+const buildLocalQueries = (intent: DetectionIntent, platform: string, version: number): RuleDraft => {
   const research = getResearchProfile(intent);
   const safe = (value: string) => value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
   if (research) {
@@ -255,7 +255,7 @@ function App() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [intents, setIntents] = useState<DetectionIntent[]>([]);
-  const [drafts, setDrafts] = useState<RuleCandidate[]>([]);
+  const [drafts, setDrafts] = useState<RuleDraft[]>([]);
   const [selectedIntentId, setSelectedIntentId] = useState("");
   const [intentTitle, setIntentTitle] = useState("");
   const [intentDescription, setIntentDescription] = useState("");
@@ -377,8 +377,8 @@ function App() {
       if (page === "Rule library") {
         const rulesResponse = await localApi(`/api/v1/rules?limit=100&offset=${libraryOffset}`);
         if (!rulesResponse.ok) throw new Error("Unable to load the rule library.");
-        const staticRules: RuleCandidate[] = await rulesResponse.json();
-        const localRules = readBrowserDrafts<RuleCandidate>(LOCAL_RULES_KEY);
+        const staticRules: RuleDraft[] = await rulesResponse.json();
+        const localRules = readBrowserDrafts<RuleDraft>(LOCAL_RULES_KEY);
         setDrafts([...localRules, ...staticRules].filter((item, index, all) => all.findIndex(other => other.id === item.id) === index));
         return;
       }
@@ -387,8 +387,8 @@ function App() {
       if (currentId) {
         const rulesResponse = await localApi(`/api/v1/detection-intents/${currentId}/rules`);
         if (!rulesResponse.ok) throw new Error("Unable to load generated detection drafts.");
-        const loadedDrafts: RuleCandidate[] = await rulesResponse.json();
-        const localRules = readBrowserDrafts<RuleCandidate>(LOCAL_RULES_KEY).filter(item => item.intent_id === currentId);
+        const loadedDrafts: RuleDraft[] = await rulesResponse.json();
+        const localRules = readBrowserDrafts<RuleDraft>(LOCAL_RULES_KEY).filter(item => item.intent_id === currentId);
         setDrafts([...localRules, ...loadedDrafts].filter((item, index, all) => all.findIndex(other => other.id === item.id) === index));
       } else setDrafts([]);
     } catch (e) {
@@ -432,7 +432,7 @@ function App() {
     if (!targetPlatforms.length) { setError("Select at least one query language."); return; }
     setGenerating(true); setError(""); setNotice("");
     try {
-      const existing = readBrowserDrafts<RuleCandidate>(LOCAL_RULES_KEY);
+      const existing = readBrowserDrafts<RuleDraft>(LOCAL_RULES_KEY);
       const generated = targetPlatforms.map(platform => {
         const latest = [...existing, ...drafts].filter(item => item.intent_id === intent.id && item.platform === platform).reduce((max, item) => Math.max(max, item.version || 0), 0);
         return buildLocalQueries(intent, platform, latest + 1);
@@ -452,8 +452,8 @@ function App() {
       if (libraryPlatform) params.set("platform", libraryPlatform);
       const response = await localApi(`/api/v1/rules?${params.toString()}`);
       if (!response.ok) throw new Error("Unable to load the rule library.");
-      const staticRules: RuleCandidate[] = await response.json();
-      const localRules = readBrowserDrafts<RuleCandidate>(LOCAL_RULES_KEY);
+      const staticRules: RuleDraft[] = await response.json();
+      const localRules = readBrowserDrafts<RuleDraft>(LOCAL_RULES_KEY);
       const merged = [...localRules, ...staticRules].filter((item, index, all) => all.findIndex(other => other.id === item.id) === index);
       setDrafts(merged.filter(item =>
         (!libraryQuery.trim() || item.name.toLowerCase().includes(libraryQuery.toLowerCase()) || item.query.toLowerCase().includes(libraryQuery.toLowerCase())) &&
@@ -723,7 +723,7 @@ function App() {
     const platformMatch = !libraryPlatform || candidate.platform === libraryPlatform;
     return tacticMatch && techniqueMatch && queryMatch && platformMatch;
   });
-  const libraryGroups = Object.values(filteredLibraryDrafts.reduce<Record<string, { key: string; title: string; subtitle: string; drafts: RuleCandidate[] }>>((groups, candidate) => {
+  const libraryGroups = Object.values(filteredLibraryDrafts.reduce<Record<string, { key: string; title: string; subtitle: string; drafts: RuleDraft[] }>>((groups, candidate) => {
     const intent = intents.find(x => x.id === candidate.intent_id);
     const rawTitle = intent?.title || candidate.name;
     const iocBatch = rawTitle.match(/^ThreatWeave Active IOC Coverage:\s*([a-z0-9_-]+):(\d+)$/i);
@@ -765,7 +765,7 @@ function App() {
     groups[key].drafts.push(candidate);
     return groups;
   }, {}));
-  const latestGeneratedDrafts = Object.values(drafts.filter(candidate => candidate.intent_id === selectedIntentId).reduce<Record<string, RuleCandidate>>((latest, candidate) => {
+  const latestGeneratedDrafts = Object.values(drafts.filter(candidate => candidate.intent_id === selectedIntentId).reduce<Record<string, RuleDraft>>((latest, candidate) => {
     if (!latest[candidate.platform] || candidate.version > latest[candidate.platform].version) latest[candidate.platform] = candidate;
     return latest;
   }, {}));
@@ -902,7 +902,7 @@ function App() {
             {!loading && filtered.length === 0 && <tr><td colSpan={7} className="no-data">{query ? "No indicators match this search." : "No indicators yet. Sync a feed to populate the inventory."}</td></tr>}
           </tbody></table></div>
         </section>
-        <section className="panel feed-panel"><div className="panelhead"><div><b>Automated pipeline history</b><p>Feed ingestion, enrichment, correlation and draft candidate generation</p></div><button onClick={loadPipelineRuns}><RefreshCw size={15}/> Refresh</button></div>
+        <section className="panel feed-panel"><div className="panelhead"><div><b>Automated pipeline history</b><p>Feed ingestion, enrichment, correlation and detection draft generation</p></div><button onClick={loadPipelineRuns}><RefreshCw size={15}/> Refresh</button></div>
           {pipelineRuns.length ? pipelineRuns.map(run=><article className="pipeline-run" key={run.run_id}><div className="pipeline-run-head"><b>{run.status.replaceAll("_"," ")}</b><small>{new Date(run.started_at).toLocaleString()} · {run.trigger}</small></div><div className="pipeline-run-metrics"><span>{run.indicators_enriched} enriched</span><span>{run.opportunities_found} opportunities</span><span>{run.drafts_created} drafts created</span><span>{run.drafts_skipped} skipped</span></div><div className="pipeline-stages">{Object.entries(run.stage_results||{}).map(([name,stage])=><span key={name} className={stage.status==="failed"?"stage-failed":stage.status==="partial"?"stage-partial":"stage-ok"}>{name.replaceAll("_"," ")}: {stage.status}</span>)}</div>{run.error_message&&<small className="muted">{run.error_message}</small>}</article>) : <p className="muted">No pipeline runs yet. Run the full pipeline to process available intelligence and prepare draft drafts.</p>}
         </section>
         <section className="panel feed-panel"><div className="panelhead"><div><b>Feed activity</b><p>Recent ingestion status</p></div></div>
@@ -1073,14 +1073,14 @@ function App() {
           </div>
           {libraryGroups.map(group=><article className="library-usecase" key={group.key}>
             <div className="library-usecase-head"><div><b>{group.title}</b><small>{group.subtitle} · {group.drafts.length} language/version records</small></div><span>{group.key.startsWith("ioc::")?"IOC USE CASE":"USE CASE"}</span></div>
-            {Object.values(group.drafts.reduce<Record<string, RuleCandidate[]>>((batches, candidate) => { (batches[candidate.intent_id] ||= []).push(candidate); return batches; }, {})).map(batchDrafts=>{
+            {Object.values(group.drafts.reduce<Record<string, RuleDraft[]>>((batches, candidate) => { (batches[candidate.intent_id] ||= []).push(candidate); return batches; }, {})).map(batchDrafts=>{
               const batchIntent=intents.find(x=>x.id===batchDrafts[0]?.intent_id);
               const batchTitle=batchIntent?.title||"Detection use case";
               const batchMatch=batchTitle.match(/^ThreatWeave Active IOC Coverage:\s*([a-z0-9_-]+):(\d+)$/i);
               const batchKey=batchDrafts[0]?.intent_id||group.key;
               return <section className="library-batch" key={batchKey}>
                 {batchMatch&&<div className="library-batch-head"><b>Indicator set</b><span>{batchDrafts[0]?.generation_metadata?.indicator_count??"—"} active indicators{batchMatch[1].startsWith("cve-cwe-")?` · ${batchMatch[1].replace("cve-cwe-","CWE-")}`:""}</span></div>}
-                <div className="library-platform-grid">{Object.entries(batchDrafts.reduce<Record<string, RuleCandidate[]>>((byPlatform, candidate) => { (byPlatform[candidate.platform] ||= []).push(candidate); return byPlatform; }, {})).map(([platform, versions])=>{
+                <div className="library-platform-grid">{Object.entries(batchDrafts.reduce<Record<string, RuleDraft[]>>((byPlatform, candidate) => { (byPlatform[candidate.platform] ||= []).push(candidate); return byPlatform; }, {})).map(([platform, versions])=>{
                   const ordered=[...versions].sort((a,b)=>b.version-a.version);
                   const selectionKey=group.key+"::"+batchKey+"::"+platform;
                   const selected=ordered.find(item=>item.version===libraryVersionSelection[selectionKey])||ordered[0];
