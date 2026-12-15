@@ -85,6 +85,7 @@ The scheduled run is at **02:30 UTC (08:00 India Standard Time)**. Do not edit g
 
 - The public Pages deployment is read-only. Server-side save, import, sync and test-execution actions are unavailable there.
 - The rule generator currently uses local templates, including a curated Windows authentication brute-force research profile. It is not a general live research engine and does not verify your SIEM field mappings.
+- Detection generation is a direct draft workflow: save an intent, generate platform-specific query drafts, and retain versions in the Rule Library. There is no candidate inventory, validation queue, approval stage or browser-side test runner in the public site.
 - Archived detection intents, rules, graph and pipeline data are snapshots; the daily refresh does not recreate backend writes.
 - Treat generated rules as drafts. Verify source evidence, telemetry, field mappings, syntax, thresholds and false positives in the target environment before deployment.
 - The retained backend is not automatically deployed. Do not assume its historical features are available on the public site.
