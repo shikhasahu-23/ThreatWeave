@@ -56,8 +56,8 @@ jobs:
           assert isinstance(runs, list) and runs, "ingestion history must contain the successful run"
           assert summary.get("ingestion_run_count") == len(runs), "run count must match history"
           assert runs[0].get("status") in ("succeeded", "partial"), "latest run must complete with core feeds available"
-assert summary.get("latest_run", {}).get("status") == runs[0].get("status"), "summary status must match ingestion history"
-assert all(feed.get("status") == "succeeded" for feed in runs[0].get("feeds", []) if feed.get("name") in ("CISA KEV", "MITRE ATT&CK Enterprise")), "core feeds must succeed"
+          assert summary.get("latest_run", {}).get("status") == runs[0].get("status"), "summary status must match ingestion history"
+          assert all(feed.get("status") == "succeeded" for feed in runs[0].get("feeds", []) if feed.get("name") in ("CISA KEV", "MITRE ATT&CK Enterprise")), "core feeds must succeed"
           assert json.loads((root / "attack-techniques.json").read_text())
           news = json.loads((root / "cyber-news.json").read_text())
           assert isinstance(news.get("items"), list)
