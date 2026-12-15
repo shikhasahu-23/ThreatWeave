@@ -344,3 +344,12 @@
 .latest-run-content>.feed-ok,.latest-run-content>.feed-fail{font-size:9px;font-weight:800;letter-spacing:.7px}
 .latest-run-panel>.workflow-run-button{align-self:flex-start}
 @media(max-width:760px){.workflow-step{padding:12px}.latest-run-content{min-height:150px}}
+
+/* Last refreshed tile typography and hierarchy */
+.latest-run-panel .panelhead b{font-size:14px;font-weight:750;letter-spacing:-.2px}
+.latest-run-panel .panelhead p{font-size:10px;line-height:1.5;color:#9aabc0}
+.latest-run-content .last-refreshed-time{font-size:clamp(19px,2vw,25px);font-weight:750;letter-spacing:-.65px;line-height:1.25;color:#f2f6ff;font-variant-numeric:tabular-nums;max-width:100%;overflow-wrap:anywhere}
+.latest-run-content .last-refreshed-zone{font-size:9px;color:#8fa4bd;letter-spacing:.25px}
+.last-refreshed-meta{display:flex;align-items:baseline;gap:7px;margin-top:7px;padding-top:11px;border-top:1px solid #29394e;width:100%}
+.last-refreshed-meta b{font-size:17px;font-weight:700;color:#dce9fa;font-variant-numeric:tabular-nums}
+.last-refreshed-meta span{font-size:10px;color:#91a4bc}
